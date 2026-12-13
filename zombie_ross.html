@@ -40,6 +40,10 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
 .btn{display:inline-block;border:none;cursor:pointer;font-weight:800;font-size:16px;padding:11px 20px;border-radius:12px;margin:4px;text-decoration:none}
 .btn.go{background:var(--green);color:#0a0a0a}
 .btn.alt{background:var(--card);color:var(--text);border:1px solid var(--border)}
+.btn.lv2{background:#7dd3fc;color:#06122a}
+.btn.lv3{background:#facc15;color:#2a1804}
+.levels{display:flex;flex-wrap:wrap;justify-content:center}
+.panel p.small{font-size:12px;margin:2px 0 6px;color:var(--muted)}
 .controls{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;text-align:left;font-size:13px;color:var(--sub);margin:10px auto 4px;max-width:420px}
 .controls b{color:var(--text);font-family:ui-monospace,Menlo,monospace;font-size:12px;white-space:nowrap}
 .craft-panel{text-align:left;max-width:600px}
@@ -84,7 +88,12 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
         <div class="term"><span class="a">JAMIE &gt; RUN MOD</span><br><span class="b">ross.exe</span></div>
         <h2>Jamie vs Zombie Ross</h2>
         <p>Jamie's new mod has gone badly wrong. He's been sucked into a blocky world, and his mate Ross has turned into a <b>zombie</b>! Mine, craft your gear, smash the firewall… then face Zombie Ross.</p>
-        <button class="btn go" id="playBtn">▶ Run ross.exe</button>
+        <div class="levels">
+          <button class="btn go" data-level="1">▶ Level 1: ross.exe</button>
+          <button class="btn lv2" data-level="2">🧊 Level 2: Frozen Tundra</button>
+          <button class="btn lv3" data-level="3">🏜 Level 3: Scorching Desert</button>
+        </div>
+        <p class="small">Starting on Level 2 or 3 gives you a kit of gear to begin with.</p>
         <div class="controls">
           <b>A D / ← →</b><span>Walk</span>
           <b>W / ↑ / Space</b><span>Jump</span>
@@ -93,7 +102,7 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
           <b>C</b><span>Crafting</span>
           <b>W + J</b><span>Mine upwards (dig your way out!)</span>
           <b>S + J</b><span>Mine (or place) below you</span>
-          <b>E</b><span>Eat: beef (+5 health) or wheat (+3 hunger)</span>
+          <b>E</b><span>Eat: beef (+5 health) or wheat (+3 drumsticks)</span>
           <b>P</b><span>Pause</span>
         </div>
       </div>
@@ -118,10 +127,19 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
       </div>
     </div>
 
+    <div class="overlay" id="choiceOv">
+      <div class="panel">
+        <h2 id="cTitle">Zombie Ross is beaten!</h2>
+        <p id="cText"></p>
+        <button class="btn go" id="nextBtn">🧊 Level 2</button>
+        <button class="btn alt" id="pizzaBtn">🍕 Pizza ending</button>
+      </div>
+    </div>
+
     <div class="overlay" id="winOv">
       <div class="panel">
-        <h2>You beat Zombie Ross! 🍕</h2>
-        <p>ross.exe has been deleted. And the real Ross brought pizza.</p>
+        <h2 id="wTitle">You beat Zombie Ross! 🍕</h2>
+        <p id="wText">ross.exe has been deleted. And the real Ross brought pizza.</p>
         <div class="stats">
           <div class="stat"><span>Time</span><b id="wTime">0:00</b></div>
           <div class="stat"><span>Best time</span><b id="wBest">—</b></div>
@@ -150,7 +168,7 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
   </div>
 
   <div class="help">
-    <b>Tip:</b> hold the mouse (or J) on a block to mine it. W + J digs upwards. Hit cows for leather (armour) and beef. Smash tall grass for seeds, beat skeletons for bones, craft wheat. Press E to eat. Keep your hunger full to heal. Really stuck? Press P → I'm stuck. Tap the hotbar or press 1–4 to switch item. On a touch screen, tap the world to use your item.
+    <b>Tip:</b> hold the mouse (or J) on a block to mine it. W + J digs upwards. Hit cows for leather (armour) and beef. Smash tall grass for seeds, beat skeletons for bones, craft wheat. Press E to eat. Hunger works like Minecraft: jumping, fighting and healing make you hungry, and a nearly full bar heals you. Snowballs and stray arrows slow you down, mummy arrows weaken you, husks make you hungry. Really stuck? Press P → I'm stuck. Tap the hotbar or press 1–4 to switch item. On a touch screen, tap the world to use your item.
   </div>
 </div>
 
@@ -159,8 +177,10 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
 
 // ===== PURE LOGIC (copied verbatim into tests/zombie-ross.test.js) =====
 
-// Tile ids: 0 air, 1 grass, 2 dirt, 3 stone, 4 coal, 5 iron, 6 log, 7 leaves,
-// 8 bedrock, 9 firewall, 10 glitch, 11 tall grass. minTier = pickaxe needed (0 = bare hands, 99 = never).
+// Tile ids: 0 air, 1 grass, 2 dirt, 3 stone, 4 coal, 5 iron, 6 log, 7 leaves, 8 bedrock,
+// 9 firewall, 10 glitch, 11 tall grass, 12 snow, 13 snowy leaves, 14 ice, 15 ice brick,
+// 16 sand, 17 sandstone, 18 sand brick, 19 cactus.
+// minTier = pickaxe needed (0 = bare hands, 99 = never).
 const TILE_DEF = [
   { name: 'air',      solid: false, minTier: 99 },
   { name: 'grass',    solid: true,  hard: 0.5, minTier: 0, drop: 'dirt' },
@@ -174,13 +194,26 @@ const TILE_DEF = [
   { name: 'firewall', solid: true,  hard: 3.0, minTier: 2, drop: null },
   { name: 'glitch',   solid: true,  minTier: 99 },
   { name: 'tall grass', solid: false, hard: 0.1, minTier: 0, drop: 'seeds' },
+  { name: 'snow',     solid: true,  hard: 0.5, minTier: 0, drop: 'dirt' },
+  { name: 'snowy leaves', solid: false, hard: 0.2, minTier: 0, drop: 'apple', chance: 0.15 },
+  { name: 'ice',      solid: true,  hard: 0.8, minTier: 1, drop: null },
+  { name: 'ice brick', solid: true, minTier: 99 },
+  { name: 'sand',     solid: true,  hard: 0.5, minTier: 0, drop: 'dirt' },
+  { name: 'sandstone', solid: true, hard: 1.2, minTier: 1, drop: 'stone' },
+  { name: 'sand brick', solid: true, minTier: 99 },
+  { name: 'cactus',   solid: false, hard: 0.4, minTier: 0, drop: null },
 ];
 const PICK_SPEED = [1, 2.2, 3.5, 5];
 const SWORD_DAMAGE = [1, 3, 4, 6];
 const ARMOUR_NAMES = ['None', 'Leather', 'Stone', 'Iron'];
-const BEEF_HEAL = 5;
-const HUNGER_MAX = 10, BEEF_HUNGER = 2, WHEAT_HUNGER = 3, BLOCKS_PER_HUNGER = 10;
 const TIER_NAMES = ['bare-hand', 'Wooden', 'Stone', 'Iron'];
+
+// Hunger works like Minecraft: 20 food points (10 drumsticks), a hidden saturation
+// buffer, and "exhaustion" from jumping, fighting, mining and healing.
+// Every 4 exhaustion uses 1 saturation, or 1 food point once saturation is gone.
+const HUNGER_MAX = 20, START_SAT = 5;
+const EXHAUSTION = { jump: 0.05, attack: 0.1, hurt: 0.1, mine: 0.005, regen: 6, hungerEffect: 1 };
+const BEEF_HEAL = 5, BEEF_FOOD = 3, BEEF_SAT = 1.8, WHEAT_FOOD = 6, WHEAT_SAT = 6;
 
 const RECIPES = [
   { id: 'wpick',  name: 'Wooden Pickaxe', icon: '⛏️', desc: 'Mines stone and coal',          cost: { wood: 3 },           give: { pick: 1 } },
@@ -194,7 +227,7 @@ const RECIPES = [
   { id: 'larmour', name: 'Leather Armour', icon: '🦺', desc: 'Blocks 1 damage from every hit', cost: { leather: 4 },      give: { armour: 1 } },
   { id: 'sarmour', name: 'Stone Armour',   icon: '🛡️', desc: 'Blocks 2 damage from every hit', cost: { stone: 6 },        give: { armour: 2 } },
   { id: 'iarmour', name: 'Iron Armour',    icon: '🛡️', desc: 'Blocks 3 damage from every hit', cost: { iron: 4 },         give: { armour: 3 } },
-  { id: 'wheat',   name: 'Wheat',          icon: '🌾', desc: 'Eat it (E) for +3 hunger',       cost: { bone: 1, seeds: 1 }, give: { wheat: 1 } },
+  { id: 'wheat',   name: 'Wheat',          icon: '🌾', desc: 'Eat it (E) for 3 drumsticks',    cost: { bone: 1, seeds: 1 }, give: { wheat: 1 } },
 ];
 
 // Seconds to break a tile with a pickaxe of this tier; Infinity if it can't be broken.
@@ -230,34 +263,69 @@ function craft(recipe, st) {
   return next;
 }
 
+// What you start with. Levels 2 and 3 can be picked from the home screen, so they come with a kit.
+function starterState(level) {
+  const st = { wood: 0, stone: 0, coal: 0, iron: 0, dirt: 0, arrows: 0, leather: 0, beef: 0, seeds: 0, bone: 0, wheat: 0, sword: 0, pick: 0, bow: false, armour: 0 };
+  if (level >= 2) Object.assign(st, { sword: 3, pick: 2, bow: true, arrows: 24, armour: 2, beef: 3, wood: 6, stone: 6, dirt: 10 });
+  if (level >= 3) Object.assign(st, { pick: 3, armour: 3, arrows: 32, wheat: 2, iron: 2 });
+  return st;
+}
+
 // Armour blocks 1 (leather), 2 (stone) or 3 (iron) damage, but every hit still does at least 1.
 function damageAfterArmour(dmg, armour) {
   return Math.max(1, dmg - (armour || 0));
 }
 
-// Which food E should eat: wheat when it all fits in the hunger bar, otherwise beef
-// if you're hurt or hungry, otherwise wheat if you're a bit hungry. null = nothing to eat.
-function chooseFood(hp, max, hunger, beef, wheat) {
-  if (wheat > 0 && hunger <= HUNGER_MAX - WHEAT_HUNGER) return 'wheat';
-  if (beef > 0 && (hp < max || hunger < HUNGER_MAX)) return 'beef';
-  if (wheat > 0 && hunger < HUNGER_MAX) return 'wheat';
+// Weakness (from mummy arrows): Jamie does 10% less damage.
+function weakenedDamage(dmg, weak) {
+  return weak ? Math.round(dmg * 9) / 10 : dmg;
+}
+
+// Minecraft exhaustion: every 4 points uses 1 saturation, then 1 food point.
+function exhaust(food, sat, ex, amount) {
+  ex = Math.round((ex + amount) * 1e6) / 1e6;   // tidy up float drift (80 × 0.05 should be exactly 4)
+  while (ex >= 4) {
+    ex = Math.round((ex - 4) * 1e6) / 1e6;
+    if (sat > 0) sat = Math.max(0, sat - 1);
+    else food = Math.max(0, food - 1);
+  }
+  return { food, sat, ex };
+}
+
+// Seconds between healing half a heart: fast with a full bar and saturation left,
+// slow with 9+ drumsticks, never below that. null = no healing.
+function regenInterval(food, sat) {
+  if (food >= HUNGER_MAX && sat > 0) return 0.5;
+  if (food >= 18) return 4;
   return null;
 }
 
-// Beef: +5 health and +2 hunger. Wheat: +3 hunger.
-function eatFood(kind, hp, max, hunger) {
-  if (kind === 'beef') return { hp: Math.min(max, hp + BEEF_HEAL), hunger: Math.min(HUNGER_MAX, hunger + BEEF_HUNGER) };
-  return { hp, hunger: Math.min(HUNGER_MAX, hunger + WHEAT_HUNGER) };
+// Which food E should eat: wheat when it all fits in the bar, otherwise beef if you're
+// hurt or hungry, otherwise wheat if you're a bit hungry. null = nothing to eat.
+function chooseFood(hp, max, food, beef, wheat) {
+  if (wheat > 0 && food <= HUNGER_MAX - WHEAT_FOOD) return 'wheat';
+  if (beef > 0 && (hp < max || food < HUNGER_MAX)) return 'beef';
+  if (wheat > 0 && food < HUNGER_MAX) return 'wheat';
+  return null;
 }
 
-// Every 10 blocks walked costs 1 hunger point. walked is in pixels; the leftover carries over.
-function hungerTick(hunger, walked, tile) {
-  const step = BLOCKS_PER_HUNGER * tile, lost = Math.floor(walked / step);
-  return { hunger: Math.max(0, hunger - lost), walked: walked - lost * step };
+// Beef: +5 health and 1½ drumsticks. Wheat: 3 drumsticks. Saturation can't go above food.
+function eatFood(kind, hp, max, food, sat) {
+  const beef = kind === 'beef';
+  const f = Math.min(HUNGER_MAX, food + (beef ? BEEF_FOOD : WHEAT_FOOD));
+  return { hp: beef ? Math.min(max, hp + BEEF_HEAL) : hp, food: f, sat: Math.min(f, sat + (beef ? BEEF_SAT : WHEAT_SAT)) };
 }
 
 function swordDamage(tier) {
   return SWORD_DAMAGE[Math.max(0, Math.min(3, tier))];
+}
+
+// Boss health: Zombie Ross 80, the Sorceress 30% more, the Giant Husk 20% more than her.
+function bossMaxHp(level) {
+  let hp = 80;
+  if (level >= 2) hp *= 1.3;
+  if (level >= 3) hp *= 1.2;
+  return Math.round(hp);
 }
 
 // 1 = normal, 2 = angry (half health), 3 = furious (quarter health).
@@ -311,7 +379,7 @@ function aimVelocity(dx, dy, speed, g) {
 // ── Constants ─────────────────────────────────────────────────────────────
 const T = 16, VW = 480, VH = 270, SC = 2, W = 240, H = 48;
 const GRAV = 1400, JUMP_V = 330, MOVE = 95, REACH = 4.5 * T;
-const ARENA_X = 196, GATE_X0 = 193, GATE_X1 = 194, ARENA_FLOOR = 24, ARENA_END = 236;
+const ARENA_FLOOR = 24;
 const BEST_KEY = 'dragonia.zombieRoss.best';
 
 const cv = document.getElementById('cv');
@@ -373,21 +441,44 @@ function makeTex(id, variant) {
         const h = 5 + (r() * 8 | 0), lean = r() < 0.5 ? -1 : 1;
         for (let y = 0; y < h; y++) px(x + (y > h * 0.6 ? lean : 0), T - 1 - y, y > h - 3 ? '#7bd462' : (r() < 0.5 ? '#4e9a3c' : '#5fb54a'));
       } break;
+    case 12: fill('#8a5a35'); noise(['#7a4e2d', '#9b6840'], 40);
+      g.fillStyle = '#f4f8fb'; g.fillRect(0, 0, T, 4);
+      for (let x = 0; x < T; x++) { if (r() < 0.5) px(x, 4, '#d6e4ef'); if (r() < 0.25) px(x, 5, '#d6e4ef'); }
+      noise(['#ffffff', '#e2edf5'], 0); break;
+    case 13: for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+        const q = r(); if (q < 0.06) continue;
+        px(x, y, (y < 7 && q > 0.45) || q > 0.88 ? (q > 0.7 ? '#f4f8fb' : '#dbe7f0') : q < 0.4 ? '#24492f' : '#2f5a3a');
+      } break;
+    case 14: fill('#a5d8f3'); noise(['#c9ecff', '#8cc6e6', '#b6e2f8'], 40);
+      for (let i = 0; i < 5; i++) px(3 + i, 10 - i, '#ffffff'); for (let i = 0; i < 3; i++) px(10 + i, 5 - i, '#ffffff'); break;
+    case 15: fill('#7fb6d6'); g.fillStyle = '#5b93b5';
+      for (let y = 0; y < T; y += 4) g.fillRect(0, y, T, 1);
+      for (let y = 0; y < T; y += 4) { const o = (y / 4) % 2 ? 4 : 0; for (let x = o; x < T; x += 8) g.fillRect(x, y, 1, 4); }
+      noise(['#bfe3f5', '#9cc9e2'], 16); break;
+    case 16: fill('#e6cf8b'); noise(['#d9bf78', '#f0dc9e', '#cdb26a'], 60); break;
+    case 17: fill('#d8bd7a'); g.fillStyle = '#c4a764'; g.fillRect(0, 4, T, 1); g.fillRect(0, 10, T, 1);
+      g.fillStyle = '#e8d299'; g.fillRect(0, 0, T, 1); noise(['#cdb06c', '#e2c98a'], 24); break;
+    case 18: fill('#c9a861'); g.fillStyle = '#9c7f40';
+      for (let y = 0; y < T; y += 4) g.fillRect(0, y, T, 1);
+      for (let y = 0; y < T; y += 4) { const o = (y / 4) % 2 ? 4 : 0; for (let x = o; x < T; x += 8) g.fillRect(x, y, 1, 4); }
+      noise(['#d9bb76', '#b8964f'], 16); break;
+    case 19: g.fillStyle = '#3f8f3a'; g.fillRect(5, 0, 6, T); g.fillStyle = '#2f6f2b'; g.fillRect(7, 0, 1, T); g.fillRect(9, 0, 1, T);
+      for (let y = 1; y < T; y += 3) { px(4, y, '#e8e4c0'); px(11, y + 1, '#e8e4c0'); } break;
   }
   return c;
 }
 function buildTextures() {
-  for (let id = 1; id <= 11; id++) TEX[id] = [makeTex(id, 0), makeTex(id, 1)];
-  for (const [k, id] of [['dirt', 2], ['stone', 3]]) {
+  for (let id = 1; id < TILE_DEF.length; id++) TEX[id] = [makeTex(id, 0), makeTex(id, 1)];
+  for (const [k, id] of [['dirt', 2], ['stone', 3], ['sand', 16], ['sandstone', 17], ['icebrick', 15]]) {
     const c = document.createElement('canvas'); c.width = c.height = T;
     const g = c.getContext('2d'); g.drawImage(TEX[id][0], 0, 0);
     g.fillStyle = 'rgba(8,6,14,.62)'; g.fillRect(0, 0, T, T); BACK[k] = c;
   }
 }
-const TILE_COL = ['#000', '#5fb54a', '#8a5a35', '#8d8f96', '#26262c', '#d8925a', '#7a5230', '#3f8f35', '#3a3a40', '#ff7a1a', '#22d3ee', '#5fb54a'];
+const TILE_COL = ['#000', '#5fb54a', '#8a5a35', '#8d8f96', '#26262c', '#d8925a', '#7a5230', '#3f8f35', '#3a3a40', '#ff7a1a', '#22d3ee', '#5fb54a', '#f4f8fb', '#2f5a3a', '#a5d8f3', '#7fb6d6', '#e6cf8b', '#d8bd7a', '#c9a861', '#3f8f3a'];
 
 // ── World ─────────────────────────────────────────────────────────────────
-let world, surf, surf0, caveS0;
+let world, surf, surf0, caveS0, LV = null;
 function tileAt(tx, ty) { if (tx < 0 || tx >= W || ty < 0 || ty >= H) return 0; return world[ty * W + tx]; }
 function setTile(tx, ty, id) { if (tx >= 0 && tx < W && ty >= 0 && ty < H) world[ty * W + tx] = id; }
 function solidAt(tx, ty) {
@@ -395,65 +486,135 @@ function solidAt(tx, ty) {
   if (ty < 0) return false;
   return TILE_DEF[world[ty * W + tx]].solid;
 }
+function fillRect(x0, y0, x1, y1, id) { for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) setTile(x, y, id); }
 
-function genWorld() {
-  const r = rng32(615);
-  world = new Uint8Array(W * H); surf = new Int16Array(W);
+// Rolling ground: target(x) is the wanted height, steps are kept to one block so it's walkable.
+function makeSurface(target) {
   let prev = 22;
   for (let x = 0; x < W; x++) {
-    let target;
-    if (x < 12) target = 22;
-    else if (x >= 88 && x <= 130) target = prev;
-    else if (x >= 178) target = ARENA_FLOOR;
-    else target = Math.round(21 + 3 * Math.sin(x * 0.08) + 2 * Math.sin(x * 0.21 + 1.3) + (x > 130 ? 2 * Math.sin(x * 0.13) : 0));
-    let s = clamp(target, prev - 1, prev + 1);
-    if (x >= GATE_X0) s = ARENA_FLOOR;
+    let s = x < 12 ? 22 : x >= 178 ? ARENA_FLOOR : target(x, prev);
+    s = clamp(s, prev - 1, prev + 1);
+    if (x >= 188) s = ARENA_FLOOR;
     surf[x] = s; prev = s;
   }
-  for (let x = 0; x < W; x++) {
-    const s = surf[x];
-    for (let y = 0; y < H; y++) {
-      let id = 0;
-      if (y === s) id = 1; else if (y > s && y <= s + 3) id = 2; else if (y > s + 3) id = 3;
-      if (id === 3) {
-        const d = y - s, q = r();
-        if (x > 60 && d > 5 && q < 0.022) id = 5;
-        else if (q < 0.06) id = 4;
-      }
-      if (y >= H - 2) id = 8;
-      world[y * W + x] = id;
-    }
+}
+// layers(x, depth) returns the tile at that depth below the surface (0 = the top block).
+function fillColumns(r, layers) {
+  for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) {
+    const d = y - surf[x];
+    world[y * W + x] = y >= H - 2 ? 8 : d < 0 ? 0 : layers(x, d, r());
   }
+}
+function plantTree(tx, hgt, leaf, shape) {
+  const s = groundRow(tx), top = s - hgt;
+  for (let i = 1; i <= hgt; i++) setTile(tx, s - i, 6);
+  const rows = shape === 'spruce' ? [[top - 3, 0], [top - 2, 1], [top - 1, 1], [top, 2], [top + 1, 2], [top + 2, 1]] : [[top - 2, 1], [top - 1, 2], [top, 2], [top + 1, 2]];
+  for (const [y, half] of rows) for (let x = tx - half; x <= tx + half; x++) if (tileAt(x, y) === 0) setTile(x, y, leaf);
+}
+function groundRow(tx) { let ty = 0; while (ty < H && !solidAt(tx, ty)) ty++; return ty; }
+
+function genWorld(level) {
+  world = new Uint8Array(W * H); surf = new Int16Array(W);
+  LV = { level, mobs: [], cowSpots: [], skelSpots: [], grassRanges: [], signs: [] };
+  if (level === 1) gen1(); else if (level === 2) gen2(); else gen3();
+  surf0 = Int16Array.from(surf);
+}
+
+// Level 1: meadows, a cave, the FIREWALL and Zombie Ross's glitch arena.
+function gen1() {
+  const r = rng32(615);
+  makeSurface((x, prev) => x >= 88 && x <= 130 ? prev : Math.round(21 + 3 * Math.sin(x * 0.08) + 2 * Math.sin(x * 0.21 + 1.3) + (x > 130 ? 2 * Math.sin(x * 0.13) : 0)));
+  fillColumns(r, (x, d, q) => d === 0 ? 1 : d <= 3 ? 2 : (x > 60 && d > 5 && q < 0.022) ? 5 : q < 0.06 ? 4 : 3);
   // Cave with stairs in and out, full of coal and iron
   const s0 = surf[95]; caveS0 = s0;
   for (let i = 0; i <= 5; i++) for (let y = s0; y <= s0 + i; y++) setTile(95 + i, y, 0);
-  for (let x = 101; x <= 122; x++) for (let y = s0 + 2; y <= s0 + 5; y++) setTile(x, y, 0);
+  fillRect(101, s0 + 2, 122, s0 + 5, 0);
   for (let x = 123; x <= 128; x++) { const k = 128 - x; for (let y = s0; y <= s0 + k; y++) setTile(x, y, 0); }
   for (const [x, dy] of [[105, 6], [106, 6], [112, 6], [113, 6], [114, 6], [113, 7], [119, 6], [120, 6]]) setTile(x, s0 + dy, 5);
   for (const [x, dy] of [[103, 6], [104, 6], [109, 6], [110, 6], [116, 6], [117, 6], [101, 4], [101, 5]]) setTile(x, s0 + dy, 4);
-  // A few iron spots near the surface further east too
   for (const x of [150, 151, 166, 167, 175]) { setTile(x, surf[x] + 4, 5); setTile(x, surf[x] + 5, 5); }
   for (const x of [52, 53, 70, 71, 140]) setTile(x, surf[x] + 4, 4);
-  // Trees
-  for (const tx of [8, 15, 24, 31, 40, 49, 57, 66, 74, 83, 136, 147, 158, 170]) {
-    const s = surf[tx], hgt = 4 + (r() < 0.5 ? 1 : 0), top = s - hgt;
-    for (let i = 1; i <= hgt; i++) setTile(tx, s - i, 6);
-    for (let y = top - 2; y <= top + 1; y++) {
-      const half = y === top - 2 ? 1 : 2;
-      for (let x = tx - half; x <= tx + half; x++) if (tileAt(x, y) === 0) setTile(x, y, 7);
-    }
-  }
-  // Tall grass on open grass blocks
-  for (let x = 2; x < GATE_X0 - 1; x++) if (tileAt(x, surf[x]) === 1 && tileAt(x, surf[x] - 1) === 0 && r() < 0.35) setTile(x, surf[x] - 1, 11);
+  for (const tx of [8, 15, 24, 31, 40, 49, 57, 66, 74, 83, 136, 147, 158, 170]) plantTree(tx, 4 + (r() < 0.5 ? 1 : 0), 7);
+  for (let x = 2; x < 192; x++) if (tileAt(x, surf[x]) === 1 && tileAt(x, surf[x] - 1) === 0 && r() < 0.35) setTile(x, surf[x] - 1, 11);
   // Firewall: full-height wall, bedrock under it so you can't dig round it
-  for (let x = GATE_X0; x <= GATE_X1; x++) for (let y = 0; y < H; y++) setTile(x, y, y < surf[x] ? 9 : 8);
-  // Arena
-  for (let x = ARENA_X; x < W; x++) for (let y = 0; y < H; y++) {
-    if (y < ARENA_FLOOR) setTile(x, y, x >= ARENA_END ? 10 : 0);
-    else setTile(x, y, y === ARENA_FLOOR ? 10 : 8);
-  }
-  for (const [x0, x1, y] of [[203, 206, 22], [226, 229, 22], [213, 217, 20]]) for (let x = x0; x <= x1; x++) setTile(x, y, 10);
-  surf0 = Int16Array.from(surf);
+  for (let x = 193; x <= 194; x++) for (let y = 0; y < H; y++) setTile(x, y, y < surf[x] ? 9 : 8);
+  for (let x = 196; x < W; x++) for (let y = 0; y < H; y++) setTile(x, y, y < ARENA_FLOOR ? (x >= 236 ? 10 : 0) : y === ARENA_FLOOR ? 10 : 8);
+  for (const [x0, x1, y] of [[203, 206, 22], [226, 229, 22], [213, 217, 20]]) fillRect(x0, y, x1, y, 10);
+  Object.assign(LV, {
+    name: 'ross.exe', sky: 'day', zombieKind: 'zombie', skelKind: 'skeleton', boss: 'ross',
+    cowSpots: [18, 28, 36, 44, 55, 64, 72, 80, 138, 150, 162, 174], skelSpots: [62, 90, 135, 160, 182, 76, 146, 172],
+    grassRanges: [[2, 191]], signs: [[4, '→ ross.exe'], [190, 'FIREWALL ahead!']],
+    arena: { trigger: 198, x0: 196, x1: 235, bossX: 226, checkX: 199, portalX: 219, gate: [[193, 194, 0, 23]], gateTile: 10, noUnstuck: 193 },
+    back: (tx, ty) => tx < 193 && ty > surf0[tx] ? (ty - surf0[tx] <= 3 ? BACK.dirt : BACK.stone) : null,
+  });
+  for (const x of [46, 62, 78, 140, 152, 166, 178, 186]) LV.mobs.push({ t: 'z', x });
+  for (const x of [108, 117]) LV.mobs.push({ t: 'z', x, y: (s0 + 6) * T - 28 });
+  for (const x of LV.skelSpots.slice(0, 5)) LV.mobs.push({ t: 's', x });
+}
+
+// Level 2: snowy tundra with spruce trees, frozen ponds and the Icy Fortress.
+function gen2() {
+  const r = rng32(616);
+  makeSurface((x) => Math.round(21 + 2.5 * Math.sin(x * 0.07) + 1.5 * Math.sin(x * 0.19 + 0.4)));
+  fillColumns(r, (x, d, q) => d === 0 ? 12 : d <= 3 ? 2 : (d > 4 && q < 0.03) ? 5 : q < 0.06 ? 4 : 3);
+  for (const [a, b] of [[40, 46], [118, 126], [160, 164]]) for (let x = a; x <= b; x++) setTile(x, surf[x], 14);
+  for (const x of [30, 31, 77, 78, 110, 111, 150, 151]) { setTile(x, surf[x] + 4, 5); setTile(x, surf[x] + 5, 5); }
+  for (const tx of [9, 18, 27, 35, 52, 61, 70, 84, 95, 104, 133, 142, 155, 168]) plantTree(tx, 4 + (r() < 0.5 ? 1 : 0), 13, 'spruce');
+  // The Icy Fortress: front wall with a doorway, a hall, a roof with battlements and towers.
+  const F = ARENA_FLOOR;
+  fillRect(188, F, W - 1, F, 15); fillRect(188, F + 1, W - 1, H - 3, 8);
+  fillRect(190, 11, 235, F - 1, 0);
+  fillRect(188, 9, 239, 10, 15);                       // roof
+  fillRect(188, 11, 189, F - 3, 15);                   // front wall, doorway below
+  fillRect(236, 4, 239, F - 1, 15);                    // back tower
+  fillRect(186, 5, 187, F - 1, 15);                    // front tower
+  for (let x = 188; x < 236; x += 2) setTile(x, 8, 15); // battlements
+  for (const [x0, x1, y] of [[198, 201, 21], [224, 227, 21], [211, 214, 18]]) fillRect(x0, y, x1, y, 15);
+  // Make the front tower walkable: the doorway goes through it too
+  fillRect(186, F - 2, 189, F - 1, 0);
+  Object.assign(LV, {
+    name: 'Frozen Tundra', sky: 'snow', zombieKind: 'snow', skelKind: 'stray', boss: 'sorceress',
+    cowSpots: [20, 58, 98, 138], skelSpots: [56, 92, 124, 146, 162, 176], signs: [[4, '→ Icy Fortress'], [180, 'ICY FORTRESS']],
+    arena: { trigger: 192, x0: 190, x1: 235, bossX: 222, checkX: 191, portalX: 216, gate: [[186, 189, F - 2, F - 1]], gateTile: 15, noUnstuck: 185 },
+    back: (tx, ty) => tx >= 190 && tx <= 235 && ty >= 11 && ty < F ? BACK.icebrick : (tx < 186 && ty > surf0[tx] ? (ty - surf0[tx] <= 3 ? BACK.dirt : BACK.stone) : null),
+  });
+  for (const x of [30, 48, 66, 88, 112, 130, 150, 170]) LV.mobs.push({ t: 'z', x });
+  for (const x of LV.skelSpots.slice(0, 5)) LV.mobs.push({ t: 's', x });
+  // Stray guards: two at the door, three on the roof
+  for (const x of [182, 184]) LV.mobs.push({ t: 's', x, guard: true });
+  for (const x of [195, 207, 221]) LV.mobs.push({ t: 's', x, y: 9 * T - 28, guard: true });
+}
+
+// Level 3: desert dunes and cacti, two oases with grass and cows, and the Giant Husk's arena.
+function gen3() {
+  const r = rng32(617);
+  const OASES = [[48, 60], [118, 130]];
+  const inOasis = (x) => OASES.some(([a, b]) => x >= a && x <= b);
+  makeSurface((x, prev) => inOasis(x) ? prev : Math.round(21 + 2 * Math.sin(x * 0.05) + 2 * Math.sin(x * 0.13 + 2)));
+  fillColumns(r, (x, d, q) => {
+    if (inOasis(x)) return d === 0 ? 1 : d <= 3 ? 2 : q < 0.05 ? 4 : 3;
+    if (d <= 3) return 16;
+    if (d <= 8) return q < 0.05 ? 4 : q < 0.075 ? 5 : 17;
+    return (q < 0.03) ? 5 : q < 0.06 ? 4 : 3;
+  });
+  for (const tx of [51, 57, 121, 127]) plantTree(tx, 5, 7);
+  for (const [a, b] of OASES) for (let x = a; x <= b; x++) if (tileAt(x, surf[x] - 1) === 0 && r() < 0.5) setTile(x, surf[x] - 1, 11);
+  for (const tx of [20, 28, 37, 70, 79, 88, 99, 108, 140, 152, 163, 172]) { const h = 2 + (r() * 2 | 0); for (let i = 1; i <= h; i++) setTile(tx, surf[tx] - i, 19); }
+  // Arena: sand-brick walls with a doorway that slams shut
+  const F = ARENA_FLOOR;
+  fillRect(193, F, W - 1, F, 18); fillRect(193, F + 1, W - 1, H - 3, 8);
+  fillRect(195, 0, 235, F - 1, 0);
+  fillRect(193, 6, 194, F - 3, 18);
+  fillRect(236, 0, 239, F - 1, 18);
+  Object.assign(LV, {
+    name: 'Scorching Desert', sky: 'desert', zombieKind: 'husk', skelKind: 'mummy', boss: 'giant',
+    cowSpots: [50, 54, 58, 120, 124, 128], skelSpots: [34, 74, 104, 146, 170, 184], grassRanges: OASES,
+    signs: [[4, '→ Desert'], [49, 'OASIS'], [119, 'OASIS'], [189, 'GIANT HUSK!']],
+    arena: { trigger: 197, x0: 195, x1: 235, bossX: 225, checkX: 197, gate: [[193, 194, F - 2, F - 1]], gateTile: 18, noUnstuck: 192 },
+    back: (tx, ty) => tx >= 195 && tx <= 235 && ty >= 12 && ty < F ? BACK.sandstone : tx < 193 && ty > surf0[tx] ? (inOasis(tx) ? (ty - surf0[tx] <= 3 ? BACK.dirt : BACK.stone) : ty - surf0[tx] <= 3 ? BACK.sand : ty - surf0[tx] <= 8 ? BACK.sandstone : BACK.stone) : null,
+  });
+  for (const x of [24, 40, 66, 84, 96, 110, 138, 150, 166, 180]) LV.mobs.push({ t: 'z', x });
+  for (const x of LV.skelSpots.slice(0, 5)) LV.mobs.push({ t: 's', x });
 }
 
 // ── Sprites ───────────────────────────────────────────────────────────────
@@ -468,6 +629,16 @@ const HEADS = {
     pal: { B: '#e8e4d8', b: '#bdb8a8', K: '#1a1a1a' } },
   zombie: { map: ['..zzzzzz..', '.ZZZZZZZZ.', 'ZZzZZZZZZZ', 'ZZZZZZzZZZ', 'ZZZZZZZZZZ', 'ZKKZZZZKKZ', 'ZKKZZZZKKZ', 'ZZZZzzZZZZ', 'ZZmmmmmmZZ', '.ZZZZZZZZ.'],
     pal: { Z: '#7a9a4a', z: '#5d7a35', K: '#14110a', m: '#2e2416' } },
+  snowZ: { map: ['..WWWWWW..', '.WWWWWWWW.', 'ZZzZWWZZZZ', 'ZZZZZZzZZZ', 'ZZZZZZZZZZ', 'ZKKZZZZKKZ', 'ZKbZZZZKbZ', 'ZZZZzzZZZZ', 'ZZmmmmmmZZ', '.ZZZZZZZZ.'],
+    pal: { Z: '#9cc3d5', z: '#7aa3b8', W: '#f4f8fb', K: '#0f1a24', b: '#7dd3fc', m: '#24323e' } },
+  husk: { map: ['..zzzzzz..', '.ZZZZZZZZ.', 'ZZzZZZZZZZ', 'ZZZZZZzZZZ', 'ZzzZZZZzzZ', 'ZKKZZZZKKZ', 'ZKKZZZZKKZ', 'ZZZZzzZZZZ', 'ZZmmmmmmZZ', '.ZZzZZzZZ.'],
+    pal: { Z: '#c9a45a', z: '#a8843f', K: '#1a1208', m: '#3a2a14' } },
+  stray: { map: ['.HHHHHHHH.', 'HHHHHHHHHH', 'HBBBBBBBBH', 'BBbBBBBbBB', 'BKKBBBBKKB', 'BKcBBBBKcB', 'BBBBKKBBBB', 'BBBBBBBBBB', 'BKBKBKBKBB', '.BBBBBBBB.'],
+    pal: { B: '#c3d1d8', b: '#9fb0b9', K: '#101820', c: '#67e8f9', H: '#4b6170' } },
+  mummy: { map: ['.WWWWWWWW.', 'WwWWWWWwWW', 'WWWWwWWWWW', 'wwwwwwwwww', 'WKKWWWWKKW', 'WKyWWWWKyW', 'WWWWWwWWWW', 'wwwwwwwwww', 'WWmmmmmmWW', '.WWwWWWWW.'],
+    pal: { W: '#e8dcc0', w: '#bfae86', K: '#1a140a', y: '#facc15', m: '#3a2a14' } },
+  sorceress: { map: ['C.C.CC.C.C', 'CCCCCCCCCC', 'BBBBBBBBBB', 'BBbBBBBbBB', 'BKKBBBBKKB', 'BKcBBBBKcB', 'BBBBKKBBBB', 'BBBBBBBBBB', 'BKBKBKBKBB', '.BBBBBBBB.'],
+    pal: { C: '#9fe3ff', B: '#d6e2e8', b: '#aebdc6', K: '#0b1220', c: '#22d3ee' } },
 };
 const LOOKS = {
   jamie:  { head: 'jamie', skin: '#f2c9a8', shirt: '#f4f1ea', legs: '#2c3e66', shoes: '#1e1e24', logo: true },
@@ -475,6 +646,11 @@ const LOOKS = {
   ross:   { head: 'ross',  skin: '#e9b994', shirt: '#f4f4f0', legs: '#4a4d57', shoes: '#1e1e24', tie: '#c0392b' },
   skeleton: { head: 'skeleton', skin: '#e8e4d8', shirt: '#2a2a30', legs: '#d6d1c2', shoes: '#bdb8a8', ribs: true },
   zombie: { head: 'zombie', skin: '#7a9a4a', shirt: '#7a5a3a', legs: '#3d3a46', shoes: '#22201e', ragged: true, armsOut: true },
+  snowZ:  { head: 'snowZ', skin: '#9cc3d5', shirt: '#4f7fa0', legs: '#38506a', shoes: '#1e2a36', ragged: true, armsOut: true },
+  husk:   { head: 'husk', skin: '#c9a45a', shirt: '#7a6440', legs: '#5a4a30', shoes: '#2a2014', ragged: true, armsOut: true },
+  stray:  { head: 'stray', skin: '#c3d1d8', shirt: '#5e7480', legs: '#c3d1d8', shoes: '#9fb0b9', ragged: true, tatters: true },
+  mummy:  { head: 'mummy', skin: '#e8dcc0', shirt: '#e8dcc0', legs: '#e0d2b0', shoes: '#bfae86', wraps: true },
+  sorceress: { head: 'sorceress', skin: '#d6e2e8', shirt: '#2e5d8a', legs: '#2e5d8a', shoes: '#1d3f60', robe: true, armsOut: true, trim: '#9fe3ff' },
 };
 const TOOL_MAPS = {
   sword: ['......XX', '.....XXX', '....XXX.', 'H..XXX..', '.HXXX...', '..HH....', '.H.H....', 'H.......'],
@@ -503,15 +679,24 @@ function drawPerson(c, x, y, lookName, o) {
   const sw = Math.sin(o.walk || 0) * 2;
   c.save(); c.translate(Math.round(x), Math.round(y)); c.scale(s, s);
   // legs
-  c.fillStyle = col(L.legs);
-  c.fillRect(1 + Math.round(sw * 0.6), 20, 3, 7); c.fillRect(6 - Math.round(sw * 0.6), 20, 3, 7);
-  c.fillStyle = col(L.shoes);
-  c.fillRect(1 + Math.round(sw * 0.6), 26, 3, 2); c.fillRect(6 - Math.round(sw * 0.6), 26, 3, 2);
+  if (L.robe) {
+    c.fillStyle = col(L.legs); c.fillRect(0, 18, 10, 10);
+    c.fillStyle = col(L.trim); c.fillRect(0, 27, 10, 1);
+  } else {
+    c.fillStyle = col(L.legs);
+    c.fillRect(1 + Math.round(sw * 0.6), 20, 3, 7); c.fillRect(6 - Math.round(sw * 0.6), 20, 3, 7);
+    c.fillStyle = col(L.shoes);
+    c.fillRect(1 + Math.round(sw * 0.6), 26, 3, 2); c.fillRect(6 - Math.round(sw * 0.6), 26, 3, 2);
+    if (L.wraps) { c.fillStyle = col('#bfae86'); for (const yy of [22, 25]) { c.fillRect(1 + Math.round(sw * 0.6), yy, 3, 1); c.fillRect(6 - Math.round(sw * 0.6), yy, 3, 1); } }
+  }
   // back arm
   if (!L.armsOut) { c.fillStyle = col(L.shirt); c.fillRect(f > 0 ? -1 : 9, 10 - sw * 0.4, 2, 4); c.fillStyle = col(L.skin); c.fillRect(f > 0 ? -1 : 9, 14 - sw * 0.4, 2, 5); }
   // torso
   c.fillStyle = col(L.shirt); c.fillRect(1, 10, 8, 10);
   if (L.ragged) { c.fillStyle = col(L.skin); c.fillRect(2, 18, 1, 2); c.fillRect(6, 19, 2, 1); c.fillRect(4, 14, 1, 1); }
+  if (L.tatters) { c.fillStyle = col('#bfe9ff'); c.fillRect(1, 19, 1, 3); c.fillRect(4, 20, 1, 2); c.fillRect(8, 19, 1, 2); c.fillStyle = col(L.skin); c.fillRect(7, 12, 1, 2); c.fillRect(2, 15, 2, 1); }
+  if (L.wraps) { c.fillStyle = col('#bfae86'); for (const yy of [11, 14, 17]) c.fillRect(1, yy, 8, 1); c.fillStyle = col('#e8dcc0'); c.fillRect(8, 19, 2, 3); }
+  if (L.trim) { c.fillStyle = col(L.trim); c.fillRect(4, 10, 2, 10); c.fillRect(1, 10, 8, 1); }
   if (L.ribs) { c.fillStyle = col('#e8e4d8'); c.fillRect(4, 10, 2, 10); for (const y of [11, 13, 15, 17]) c.fillRect(2, y, 6, 1); }
   if (L.tie) { c.fillStyle = col(L.tie); c.fillRect(4, 10, 2, 2); c.fillRect(4, 12, 2, 5); c.fillRect(4.5, 17, 1, 1); }
   if (L.logo) { c.fillStyle = col('#ff6b1a'); c.fillRect(3, 13, 3, 2); c.fillRect(6, 12, 1, 1); c.fillStyle = col('#f5a623'); c.fillRect(2, 14, 1, 1); }
@@ -524,7 +709,10 @@ function drawPerson(c, x, y, lookName, o) {
   // head
   const hd = HEADS[L.head]; drawMap(c, hd.map, hd.pal, 0, 0, f < 0, fl);
   // front arm (+ tool)
-  if (L.armsOut) {
+  if (L.armsOut && o.punch) {
+    c.fillStyle = col(L.shirt); c.fillRect(f > 0 ? 7 : -1, 11, 4, 4);
+    c.fillStyle = col(L.skin); c.fillRect(f > 0 ? 11 : -9, 10, 9, 5); c.fillRect(f > 0 ? 18 : -11, 9, 4, 7);
+  } else if (L.armsOut) {
     c.fillStyle = col(L.shirt); c.fillRect(f > 0 ? 7 : -1, 11, 4, 3);
     c.fillStyle = col(L.skin); c.fillRect(f > 0 ? 11 : -6, 11, 6, 3);
     c.fillStyle = col(L.shirt); c.fillRect(f > 0 ? 6 : 0, 15, 4, 3);
@@ -544,9 +732,13 @@ function drawPerson(c, x, y, lookName, o) {
   c.restore();
 }
 
-function drawDrumstick(c, x, y, full) {
+function drawDrumstick(c, x, y, full, half, sick) {
   const map = ['...MMM.', '..MMMMM', '..MmMMM', '...MMM.', '..B....', '.BB....', 'B.B....'];
-  drawMap(c, map, full ? { M: '#b5651d', m: '#d98b3a', B: '#f4f1ea' } : { M: '#2e2218', m: '#2e2218', B: '#3a3430' }, x, y, false, false, 1.3);
+  drawMap(c, map, { M: '#2e2218', m: '#2e2218', B: '#3a3430' }, x, y, false, false, 1.3);
+  if (!full && !half) return;
+  c.save(); if (half) { c.beginPath(); c.rect(x + 4.5, y, 6, 10); c.clip(); }
+  drawMap(c, map, sick ? { M: '#6b7a2a', m: '#8fa03a', B: '#d8e0b0' } : { M: '#b5651d', m: '#d98b3a', B: '#f4f1ea' }, x, y, false, false, 1.3);
+  c.restore();
 }
 const ARMOUR_COLS = [null, ['#8b5a2b', '#6b4226', '#a8744a'], ['#8d8f96', '#6b6d74', '#b4b6bd'], ['#dfe3ea', '#a9aeb8', '#ffffff']];
 function drawHeart(c, x, y, full, half) {
@@ -606,35 +798,57 @@ let mode = 'title', G = null, scene = { t: 0 }, frameN = 0;
 const keys = {};
 const pointer = { down: false, sx: 0, sy: 0 };
 
-function makeZombie(x, y, arena) {
-  return { x, y, w: 10, h: 28, vx: 0, vy: 0, hp: 8, onGround: false, facing: -1, walk: 0, hurt: 0, kb: 0, arena: !!arena, active: !!arena, speed: arena ? 46 : 36 };
+const LEVEL_INFO = {
+  1: { name: 'ross.exe', start: 'Where am I?! Better get some wood…' },
+  2: { name: 'Frozen Tundra', start: 'Brrr! Snow zombies and strays… head east to the Icy Fortress →' },
+  3: { name: 'Scorching Desert', start: 'So hot! Oases have grass and cows. The Giant Husk waits in the east →' },
+};
+const ZOMBIE_LOOK = { zombie: 'zombie', snow: 'snowZ', husk: 'husk' };
+const ZOMBIE_BITS = { zombie: ['#7a9a4a', '#5d7a35', '#7a5a3a'], snow: ['#9cc3d5', '#f4f8fb', '#4f7fa0'], husk: ['#c9a45a', '#a8843f', '#7a6440'] };
+const SKEL_LOOK = { skeleton: 'skeleton', stray: 'stray', mummy: 'mummy' };
+const SKEL_FX = { skeleton: null, stray: 'slow', mummy: 'weak' };
+const BOSS_NAME = { ross: 'ZOMBIE ROSS', sorceress: 'STRAY SORCERESS', giant: 'GIANT HUSK' };
+const EFFECT_SECS = { slow: 10, weak: 10, hungry: 15 };
+
+function makeZombie(x, y, kind, arena) {
+  return { x, y, w: 10, h: 28, vx: 0, vy: 0, hp: 8, onGround: false, facing: -1, walk: 0, hurt: 0, kb: 0, kind: kind || 'zombie', arena: !!arena, active: !!arena, speed: arena ? 46 : 36, throwCd: rand(1.5, 3.5) };
 }
 
-function newGame() {
-  genWorld();
-  const st = { wood: 0, stone: 0, coal: 0, iron: 0, dirt: 0, arrows: 0, leather: 0, beef: 0, seeds: 0, bone: 0, wheat: 0, sword: 0, pick: 0, bow: false, armour: 0 };
+function newGame(level) {
+  G = { startLevel: level, st: starterState(level), time: 0, deaths: 0, kills: 0, mined: 0, msgCd: 0, shake: 0, slot: level > 1 ? 0 : 1, toast: null, tips: {} };
+  G.p = { x: 0, y: 0, w: 10, h: 28, vx: 0, vy: 0, kb: 0, onGround: false, facing: 1, hp: 20, max: 20, food: HUNGER_MAX, sat: START_SAT, ex: 0, regenT: 0, starveT: 0, invul: 0, swing: 0, walk: 0, cd: 0 };
+  enterLevel(level);
+}
+
+// Builds a level's world and mobs. Your inventory comes with you; health and hunger are topped up.
+function enterLevel(level) {
+  genWorld(level);
+  G.level = level;
   const start = { x: 3 * T, y: surf[3] * T - 28 };
-  G = {
-    st, flags: { firewall: false, arena: false, bossDead: false },
-    p: { x: start.x, y: start.y, w: 10, h: 28, vx: 0, vy: 0, kb: 0, onGround: false, facing: 1, hp: 20, max: 20, hunger: HUNGER_MAX, walked: 0, regenT: 0, starveT: 0, invul: 0, swing: 0, walk: 0, cd: 0 },
-    slot: 1, zombies: [], boss: null, proj: [], parts: [], floats: [], toast: null,
+  Object.assign(G.p, { x: start.x, y: start.y, vx: 0, vy: 0, kb: 0, hp: G.p.max, food: HUNGER_MAX, sat: START_SAT, ex: 0, invul: 1.5 });
+  Object.assign(G, {
+    flags: { firewall: level !== 1, arena: false, bossDead: false },
+    zombies: [], skels: [], boss: null, portal: null, proj: [], parts: [], floats: [],
+    effects: { slow: 0, weak: 0, hungry: 0 },
     mining: { tx: -1, ty: -1, prog: 0, time: 1 }, cam: { x: 0, y: Math.max(0, start.y - VH * 0.55) },
-    checkpoint: start, time: 0, deaths: 0, kills: 0, mined: 0, msgCd: 0, shake: 0,
-  };
-  for (const x of [46, 62, 78, 140, 152, 166, 178, 186]) G.zombies.push(makeZombie(x * T, surf[x] * T - 28));
-  for (const x of [108, 117]) G.zombies.push(makeZombie(x * T, (caveS0 + 6) * T - 28));
-  G.cows = COW_SPOTS.map(x => makeCow(x));
-  G.skels = SKEL_SPOTS.slice(0, 5).map(x => makeSkel(x));
-  G.skelTimer = 25; G.grassTimer = 12;
-  G.cowTimer = 0;
+    checkpoint: start, skelTimer: 25, grassTimer: 12, cowTimer: 0, endTime: 0,
+  });
+  for (const m of LV.mobs) {
+    const y = m.y != null ? m.y : groundRow(m.x) * T - 28;
+    if (m.t === 'z') G.zombies.push(makeZombie(m.x * T, y, LV.zombieKind));
+    else G.skels.push(makeSkel(m.x, LV.skelKind, y, m.guard));
+  }
+  G.cows = LV.cowSpots.map(x => makeCow(x));
 }
 
 function toast(text, secs) { G.toast = { text, t: secs || 2.8 }; }
 function hint(text) { if (G.msgCd <= 0) { toast(text, 2.2); G.msgCd = 2.4; } }
+function tipOnce(key, text) { if (!G.tips[key]) { G.tips[key] = true; toast(text, 4); } }
 function floatText(x, y, text, col) { G.floats.push({ x, y, text, col: col || '#fff', t: 1.1 }); }
 function burst(x, y, col, n, spd) {
   for (let i = 0; i < n; i++) G.parts.push({ x, y, vx: rand(-1, 1) * (spd || 70), vy: rand(-1.4, 0.3) * (spd || 70), t: rand(0.4, 0.8), col: Array.isArray(col) ? col[i % col.length] : col, s: rand(1.5, 3) });
 }
+const fmtDmg = (d) => String(Math.round(d * 10) / 10);
 
 // ── Physics ───────────────────────────────────────────────────────────────
 function move(e, dt) {
@@ -662,33 +876,35 @@ function move(e, dt) {
 // ── Update ────────────────────────────────────────────────────────────────
 function update(dt) {
   G.time += dt; frameN++;
-  const p = G.p;
+  const p = G.p, fx = G.effects;
+  for (const k in fx) fx[k] = Math.max(0, fx[k] - dt);
   let ax = 0; if (keys.left) ax -= 1; if (keys.right) ax += 1;
-  p.vx = ax * MOVE + p.kb; p.kb *= 0.86; if (Math.abs(p.kb) < 4) p.kb = 0;
+  p.vx = ax * MOVE * (fx.slow > 0 ? 0.55 : 1) + p.kb; p.kb *= 0.86; if (Math.abs(p.kb) < 4) p.kb = 0;
   if (ax) p.facing = ax;
-  if ((keys.jump || (keys.up && !keys.use)) && p.onGround) { p.vy = -JUMP_V; sfx('jump'); }
+  if ((keys.jump || (keys.up && !keys.use)) && p.onGround) { p.vy = -JUMP_V; sfx('jump'); addExhaustion(EXHAUSTION.jump); }
   p.vy = Math.min(p.vy + GRAV * dt, 700);
-  const oldX = p.x;
   move(p, dt);
-  updateHunger(dt, Math.abs(p.x - oldX));
+  updateHunger(dt);
   // Walk straight up one-block steps, so dug stairs are easy to climb.
   if (ax && p.hitWall && p.onGround) {
-    const fx = ax > 0 ? Math.floor((p.x + p.w + 1) / T) : Math.floor((p.x - 1) / T), foot = Math.floor((p.y + p.h - 1) / T);
-    if (solidAt(fx, foot) && !solidAt(fx, foot - 1) && !solidAt(fx, foot - 2)) p.vy = -260;
+    const fx2 = ax > 0 ? Math.floor((p.x + p.w + 1) / T) : Math.floor((p.x - 1) / T), foot = Math.floor((p.y + p.h - 1) / T);
+    if (solidAt(fx2, foot) && !solidAt(fx2, foot - 1) && !solidAt(fx2, foot - 2)) p.vy = -260;
   }
   if (ax && p.onGround) p.walk += dt * 12;
+  if (fx.slow > 0 && frameN % 6 === 0) G.parts.push({ x: p.x + rand(0, p.w), y: p.y + rand(4, p.h), vx: 0, vy: -10, t: 0.5, col: '#bfe9ff', s: 1.5 });
   p.invul = Math.max(0, p.invul - dt); p.cd = Math.max(0, p.cd - dt); p.swing = Math.max(0, p.swing - dt);
   G.msgCd -= dt; G.shake = Math.max(0, G.shake - dt * 20);
   if (G.toast) { G.toast.t -= dt; if (G.toast.t <= 0) G.toast = null; }
 
   handleUse(dt);
-  updateZombies(dt); updateCows(dt); updateSkels(dt); regrowGrass(dt); updateBoss(dt); updateProj(dt);
+  updateZombies(dt); updateCows(dt); updateSkels(dt); regrowGrass(dt); updateBoss(dt); updateProj(dt); updatePortal(dt);
   for (const q of G.parts) { q.vy += 400 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.t -= dt; }
   G.parts = G.parts.filter(q => q.t > 0);
   for (const f of G.floats) { f.y -= 18 * dt; f.t -= dt; }
   G.floats = G.floats.filter(f => f.t > 0);
 
-  if (!G.flags.arena && p.x > (ARENA_X + 2) * T) startArena();
+  if (mode !== 'play') return;
+  if (!G.flags.arena && p.x > LV.arena.trigger * T) startArena();
   if (p.y > H * T) hurtPlayer(99, 0);
 
   const cx = clamp(p.x + p.w / 2 - VW / 2, 0, W * T - VW), cy = clamp(p.y + p.h / 2 - VH * 0.55, 0, H * T - VH);
@@ -763,14 +979,16 @@ function handleUse(dt) {
   if (!using || p.cd > 0) return;
   if (G.slot === 0) {
     p.cd = 0.35; p.swing = 0.25; sfx('swing');
-    const dmg = swordDamage(G.st.sword), reach = G.st.sword ? 22 : 14;
+    const dmg = weakenedDamage(swordDamage(G.st.sword), G.effects.weak > 0), reach = G.st.sword ? 22 : 14;
     const box = { x: p.facing > 0 ? p.x + p.w - 2 : p.x - reach + 2, y: p.y - 6, w: reach, h: p.h + 10 };
-    for (const z of G.zombies.slice()) if (overlap(box, z)) hurtZombie(z, dmg, p.facing);
-    for (const cw of G.cows.slice()) if (overlap(box, cw)) hurtCow(cw, dmg);
-    for (const sk of G.skels.slice()) if (overlap(box, sk)) hurtSkel(sk, dmg, p.facing);
+    let hit = false;
+    for (const z of G.zombies.slice()) if (overlap(box, z)) { hurtZombie(z, dmg, p.facing); hit = true; }
+    for (const cw of G.cows.slice()) if (overlap(box, cw)) { hurtCow(cw, dmg); hit = true; }
+    for (const sk of G.skels.slice()) if (overlap(box, sk)) { hurtSkel(sk, dmg, p.facing); hit = true; }
     for (let ty = Math.floor(box.y / T); ty <= Math.floor((box.y + box.h) / T); ty++)
       for (let tx = Math.floor(box.x / T); tx <= Math.floor((box.x + box.w) / T); tx++) if (tileAt(tx, ty) === 11) breakTile(tx, ty);
-    if (G.boss && overlap(box, G.boss)) hurtBoss(dmg);
+    if (G.boss && overlap(box, G.boss)) { hurtBoss(dmg); hit = true; }
+    if (hit) addExhaustion(EXHAUSTION.attack);
   } else if (G.slot === 2) {
     if (!G.st.bow) { hint('Craft a bow first (needs iron)'); return; }
     if (G.st.arrows <= 0) { hint('Out of arrows! Craft some: wood + coal'); return; }
@@ -779,7 +997,7 @@ function handleUse(dt) {
     let vx, vy;
     if (pointer.down) { const a = aimWorld(), dx = a.x - sx, dy = a.y - sy, L = Math.hypot(dx, dy) || 1; vx = dx / L * 380; vy = dy / L * 380; }
     else { vx = p.facing * 380; vy = -50; }
-    G.proj.push({ type: 'arrow', owner: 'p', x: sx, y: sy, vx, vy, g: 300, life: 3 });
+    G.proj.push({ type: 'arrow', owner: 'p', x: sx, y: sy, vx, vy, g: 300, life: 3, dmg: weakenedDamage(4, G.effects.weak > 0) });
   } else if (G.slot === 3) {
     const t = placeTarget(); if (!t) return;
     if (G.st.dirt <= 0 && G.st.stone <= 0) { hint('No blocks! Mine some dirt or stone'); return; }
@@ -791,7 +1009,7 @@ function handleUse(dt) {
 
 function breakTile(tx, ty) {
   const id = tileAt(tx, ty), d = TILE_DEF[id];
-  setTile(tx, ty, 0); G.mined++; sfx('break');
+  setTile(tx, ty, 0); G.mined++; sfx('break'); addExhaustion(EXHAUSTION.mine);
   burst(tx * T + 8, ty * T + 8, TILE_COL[id], 8);
   G.mining.prog = 0; G.mining.tx = -1;
   if (id === 9 && !G.flags.firewall) { G.flags.firewall = true; toast('FIREWALL breached! Something groans in the distance…', 3.5); sfx('boss'); }
@@ -801,52 +1019,63 @@ function breakTile(tx, ty) {
     return;
   }
   const n = d.n || 1; G.st[d.drop] += n;
-  if (id === 11 && !G.seedTip) { G.seedTip = true; toast('Seeds! Craft them with a skeleton bone into wheat (C)', 4); }
+  if (id === 11) tipOnce('seed', 'Seeds! Craft them with a skeleton bone into wheat (C)');
   floatText(tx * T + 8, ty * T, `+${n} ${d.drop}`, '#fde68a');
 }
 
-// ── Hunger ────────────────────────────────────────────────────────────────
-function updateHunger(dt, moved) {
+// ── Hunger (Minecraft rules) and effects ──────────────────────────────────
+function addExhaustion(a) {
+  const p = G.p, before = p.food, r = exhaust(p.food, p.sat, p.ex, a);
+  p.food = r.food; p.sat = r.sat; p.ex = r.ex;
+  if (p.food < before && p.food <= 6 && p.food > 0) hint('You\'re hungry! Press E to eat wheat or beef');
+}
+function updateHunger(dt) {
   const p = G.p;
-  const h = hungerTick(p.hunger, p.walked + moved, T);
-  if (h.hunger < p.hunger && h.hunger <= 3 && h.hunger > 0) hint('You\'re hungry! Press E to eat wheat or beef');
-  p.hunger = h.hunger; p.walked = h.walked;
-  // Full hunger bar: get a heart back every 3 seconds.
-  if (p.hunger >= HUNGER_MAX && p.hp < p.max) {
+  if (G.effects.hungry > 0) addExhaustion(EXHAUSTION.hungerEffect * dt);
+  const every = regenInterval(p.food, p.sat);
+  if (every && p.hp < p.max) {
     p.regenT += dt;
-    if (p.regenT >= 3) { p.regenT = 0; p.hp = Math.min(p.max, p.hp + 2); floatText(p.x + 5, p.y - 4, '+♥', '#86efac'); }
+    if (p.regenT >= every) {
+      p.regenT = 0; p.hp = Math.min(p.max, p.hp + 1);
+      addExhaustion(every < 1 ? Math.min(p.sat, EXHAUSTION.regen) : EXHAUSTION.regen);
+      if (p.hp % 2 === 0) floatText(p.x + 5, p.y - 4, '+♥', '#86efac');
+    }
   } else p.regenT = 0;
-  // Empty hunger bar: lose half a heart every 4 seconds, but it never takes your last heart.
-  if (p.hunger <= 0 && p.hp > 2) {
+  // Empty bar: lose half a heart every 4 seconds, down to half a heart.
+  if (p.food <= 0 && p.hp > 1) {
     p.starveT += dt;
     if (p.starveT >= 4) { p.starveT = 0; p.hp -= 1; floatText(p.x + 5, p.y - 4, 'starving!', '#fca5a5'); hint('Starving! Eat something (E)'); }
   } else p.starveT = 0;
 }
-
-// Top of the ground in a column (first solid block from the sky).
-function groundY(tx) {
-  let ty = 0; while (ty < H && !solidAt(tx, ty)) ty++;
-  return ty * T;
+function applyEffect(kind) {
+  G.effects[kind] = EFFECT_SECS[kind];
+  const p = G.p;
+  if (kind === 'slow') { floatText(p.x + 5, p.y - 12, 'slowed!', '#7dd3fc'); tipOnce('slow', 'Slowness! You walk slower for 10 seconds'); }
+  if (kind === 'weak') { floatText(p.x + 5, p.y - 12, 'weakness!', '#c084fc'); tipOnce('weak', 'Weakness! You do 10% less damage for 10 seconds'); }
+  if (kind === 'hungry') { floatText(p.x + 5, p.y - 12, 'hunger!', '#a3e635'); tipOnce('hungry', 'Husk bite! Your hunger drops faster for a while'); }
 }
+
+// Top of the ground in a column (first solid block from the sky), in pixels.
+function groundY(tx) { return groundRow(tx) * T; }
 
 // ── Tall grass regrows ────────────────────────────────────────────────────
 function regrowGrass(dt) {
   G.grassTimer -= dt;
-  if (G.grassTimer > 0) return;
+  if (G.grassTimer > 0 || !LV.grassRanges.length) return;
   G.grassTimer = 12;
   let count = 0;
   for (let i = 0; i < world.length; i++) if (world[i] === 11) count++;
   if (count >= 45) return;
   for (let k = 0; k < 4; k++) {
-    const tx = 2 + Math.floor(Math.random() * (GATE_X0 - 4)), ty = groundY(tx) / T;
+    const [a, b] = LV.grassRanges[Math.floor(Math.random() * LV.grassRanges.length)];
+    const tx = a + Math.floor(Math.random() * (b - a + 1)), ty = groundRow(tx);
     if (tileAt(tx, ty) === 1 && tileAt(tx, ty - 1) === 0) setTile(tx, ty - 1, 11);
   }
 }
 
-// ── Skeletons ─────────────────────────────────────────────────────────────
-const SKEL_SPOTS = [62, 90, 135, 160, 182, 76, 146, 172];
-function makeSkel(tx) {
-  return { x: tx * T + 3, y: groundY(tx) - 28, w: 10, h: 28, vx: 0, vy: 0, hp: 8, onGround: false, facing: -1, walk: 0, hurt: 0, kb: 0, cd: rand(1.5, 3), active: false };
+// ── Skeletons (and strays and mummies) ────────────────────────────────────
+function makeSkel(tx, kind, y, guard) {
+  return { x: tx * T + 3, y: y != null ? y : groundY(tx) - 28, w: 10, h: 28, vx: 0, vy: 0, hp: 8, onGround: false, facing: -1, walk: 0, hurt: 0, kb: 0, cd: rand(1.5, 3), active: false, kind: kind || 'skeleton', guard: !!guard, arena: false };
 }
 function updateSkels(dt) {
   const p = G.p, pcx = p.x + p.w / 2;
@@ -854,7 +1083,7 @@ function updateSkels(dt) {
     const dx = pcx - (sk.x + sk.w / 2), dy = p.y - sk.y, ad = Math.abs(dx), dir = Math.sign(dx) || 1;
     if (!sk.active && ad < 240 && Math.abs(dy) < 140) sk.active = true;
     let mv = 0;
-    if (sk.active) { sk.facing = dir; if (ad < 90) mv = -dir; else if (ad > 170) mv = dir; }
+    if (sk.active) { sk.facing = dir; if (!sk.guard) { if (ad < 90) mv = -dir; else if (ad > 170) mv = dir; } }
     sk.vx = mv * 30 + sk.kb; sk.kb *= 0.85; if (Math.abs(sk.kb) < 4) sk.kb = 0;
     sk.vy = Math.min(sk.vy + GRAV * dt, 700);
     move(sk, dt);
@@ -867,7 +1096,7 @@ function updateSkels(dt) {
       sk.cd = 3;
       const sx = sk.x + sk.w / 2 + dir * 6, sy = sk.y + 14;
       const v = aimVelocity(pcx - sx, p.y + 12 - sy, 220, 250);
-      G.proj.push({ type: 'arrow', owner: 'b', x: sx, y: sy, vx: v.vx, vy: v.vy, g: 250, life: 4 });
+      G.proj.push({ type: 'arrow', owner: 'b', x: sx, y: sy, vx: v.vx, vy: v.vy, g: 250, life: 4, fx: SKEL_FX[sk.kind] });
       sfx('bow');
     }
   }
@@ -875,32 +1104,33 @@ function updateSkels(dt) {
   G.skelTimer -= dt;
   if (G.skelTimer <= 0 && !G.flags.arena) {
     G.skelTimer = 25;
-    if (G.skels.length < 4) {
-      const far = SKEL_SPOTS.filter(x => Math.abs(x * T - p.x) > 18 * T);
-      if (far.length) G.skels.push(makeSkel(far[Math.floor(Math.random() * far.length)]));
+    if (G.skels.filter(s => !s.guard).length < 4) {
+      const far = LV.skelSpots.filter(x => Math.abs(x * T - p.x) > 18 * T);
+      if (far.length) G.skels.push(makeSkel(far[Math.floor(Math.random() * far.length)], LV.skelKind));
     }
   }
 }
 function hurtSkel(sk, dmg, dir) {
-  sk.hp -= dmg; sk.hurt = 0.2; sk.kb = dir * 170; sk.vy = -160; sk.active = true; sfx('hit');
-  floatText(sk.x + 5, sk.y, '-' + dmg, '#fca5a5');
+  sk.hp -= dmg; sk.hurt = 0.2; sk.kb = sk.guard ? 0 : dir * 170; sk.vy = -160; sk.active = true; sfx('hit');
+  floatText(sk.x + 5, sk.y, '-' + fmtDmg(dmg), '#fca5a5');
   if (sk.hp > 0) return;
   G.skels = G.skels.filter(q => q !== sk); G.kills++;
-  burst(sk.x + 5, sk.y + 14, ['#e8e4d8', '#bdb8a8', '#2a2a30'], 14);
+  burst(sk.x + 5, sk.y + 14, sk.kind === 'mummy' ? ['#e8dcc0', '#bfae86'] : sk.kind === 'stray' ? ['#c3d1d8', '#5e7480', '#bfe9ff'] : ['#e8e4d8', '#bdb8a8', '#2a2a30'], 14);
   G.st.bone += 1; floatText(sk.x + 5, sk.y - 8, '+1 bone', '#fde68a');
-  if (!G.boneTip) { G.boneTip = true; toast('A bone! Craft bone + seeds into wheat (C). Smash tall grass for seeds', 4); }
+  tipOnce('bone', 'A bone! Craft bone + seeds into wheat (C). Smash tall grass for seeds');
 }
 
 // ── Cows ──────────────────────────────────────────────────────────────────
-const COW_SPOTS = [18, 28, 36, 44, 55, 64, 72, 80, 138, 150, 162, 174];
 function makeCow(tx) {
-  return { x: tx * T, y: groundY(tx) - 14, w: 20, h: 14, vx: 0, vy: 0, hp: 4, dir: Math.random() < 0.5 ? -1 : 1, t: rand(1, 3), walk: 0, hurt: 0, flee: 0, moo: rand(4, 12) };
+  return { x: tx * T, y: groundY(tx) - 14, w: 20, h: 14, vx: 0, vy: 0, hp: 4, dir: Math.random() < 0.5 ? -1 : 1, t: rand(1, 3), walk: 0, hurt: 0, flee: 0, moo: rand(4, 12), home: tx };
 }
 function updateCows(dt) {
   const p = G.p;
   for (const cw of G.cows) {
     cw.t -= dt; cw.flee = Math.max(0, cw.flee - dt); cw.hurt = Math.max(0, cw.hurt - dt);
     if (cw.t <= 0) { cw.t = rand(1.5, 4); cw.dir = Math.random() < 0.35 ? 0 : (Math.random() < 0.5 ? -1 : 1); }
+    // Oasis cows wander back home instead of walking off into the desert.
+    if (G.level === 3 && cw.flee <= 0 && Math.abs(cw.x / T - cw.home) > 5) cw.dir = Math.sign(cw.home * T - cw.x);
     if (cw.flee > 0) cw.dir = Math.sign(cw.x - p.x) || 1;
     cw.vx = cw.dir * (cw.flee > 0 ? 70 : 16);
     cw.vy = Math.min(cw.vy + GRAV * dt, 700);
@@ -915,8 +1145,8 @@ function updateCows(dt) {
   G.cowTimer -= dt;
   if (G.cowTimer <= 0 && !G.flags.arena) {
     G.cowTimer = 20;
-    if (G.cows.length < 6) {
-      const far = COW_SPOTS.filter(x => Math.abs(x * T - p.x) > 16 * T);
+    if (G.cows.length < Math.min(6, LV.cowSpots.length)) {
+      const far = LV.cowSpots.filter(x => Math.abs(x * T - p.x) > 16 * T);
       if (far.length) G.cows.push(makeCow(far[Math.floor(Math.random() * far.length)]));
     }
   }
@@ -929,20 +1159,20 @@ function hurtCow(cw, dmg) {
   const leather = Math.random() < 0.5 ? 1 : 2;
   G.st.leather += leather; G.st.beef += 1;
   floatText(cw.x + 10, cw.y - 4, `+${leather} leather +1 beef`, '#fde68a');
-  if (!G.cowTip) { G.cowTip = true; toast('Leather makes armour (C). Press E to eat beef for +5 health', 4); }
+  tipOnce('cow', 'Leather makes armour (C). Press E to eat beef for +5 health');
 }
 function eat() {
   if (mode !== 'play') return;
-  const p = G.p, kind = chooseFood(p.hp, p.max, p.hunger, G.st.beef, G.st.wheat);
+  const p = G.p, kind = chooseFood(p.hp, p.max, p.food, G.st.beef, G.st.wheat);
   if (!kind) {
     hint(G.st.beef + G.st.wheat <= 0 ? 'No food! Cows give beef; craft wheat from bones + seeds' : 'You\'re already full!');
     return;
   }
-  const r = eatFood(kind, p.hp, p.max, p.hunger);
+  const r = eatFood(kind, p.hp, p.max, p.food, p.sat);
   const parts = [];
   if (r.hp > p.hp) parts.push(`+${r.hp - p.hp} health`);
-  if (r.hunger > p.hunger) parts.push(`+${r.hunger - p.hunger} hunger`);
-  p.hp = r.hp; p.hunger = r.hunger; G.st[kind]--;
+  if (r.food > p.food) parts.push(`+${(r.food - p.food) / 2} 🍗`);
+  p.hp = r.hp; p.food = r.food; p.sat = r.sat; G.st[kind]--;
   floatText(p.x + 5, p.y - 6, `${kind === 'beef' ? '🍖' : '🌾'} ${parts.join(' ')}`, '#86efac'); sfx('craft');
 }
 function drawCow(c, cw) {
@@ -962,13 +1192,14 @@ function drawCow(c, cw) {
   c.restore();
 }
 
+// ── Zombies (and snow zombies and husks) ──────────────────────────────────
 function updateZombies(dt) {
   const p = G.p, pcx = p.x + p.w / 2;
   for (const z of G.zombies) {
-    const dx = pcx - (z.x + z.w / 2), dy = (p.y) - z.y;
-    if (!z.active && Math.abs(dx) < 220 && Math.abs(dy) < 160) z.active = true;
+    const dx = pcx - (z.x + z.w / 2), dy = (p.y) - z.y, ad = Math.abs(dx);
+    if (!z.active && ad < 220 && Math.abs(dy) < 160) z.active = true;
     const dir = Math.sign(dx) || 1;
-    z.vx = (z.active && Math.abs(dx) > 4 ? dir * z.speed : 0) + z.kb;
+    z.vx = (z.active && ad > 4 ? dir * z.speed : 0) + z.kb;
     if (z.active) z.facing = dir;
     z.kb *= 0.85; if (Math.abs(z.kb) < 4) z.kb = 0;
     z.vy = Math.min(z.vy + GRAV * dt, 700);
@@ -976,64 +1207,94 @@ function updateZombies(dt) {
     if (z.active && z.hitWall && z.onGround) z.vy = -320;
     if (z.vx) z.walk += dt * 8;
     z.hurt = Math.max(0, z.hurt - dt);
-    if (overlap(p, z)) hurtPlayer(3, Math.sign(p.x - z.x) || 1);
+    // Snow zombies lob snowballs from a distance: no damage, but they slow you down.
+    if (z.kind === 'snow' && z.active) {
+      z.throwCd -= dt;
+      if (z.throwCd <= 0 && ad > 40 && ad < 230 && Math.abs(dy) < 110 && !G.flags.bossDead) {
+        z.throwCd = rand(3, 4.5);
+        const sx = z.x + z.w / 2 + dir * 6, sy = z.y + 10, v = aimVelocity(pcx - sx, p.y + 12 - sy, 200, 300);
+        G.proj.push({ type: 'snow', owner: 'b', x: sx, y: sy, vx: v.vx, vy: v.vy, g: 300, life: 4 });
+        sfx('egg');
+      }
+    }
+    if (overlap(p, z) && hurtPlayer(3, Math.sign(p.x - z.x) || 1) && z.kind === 'husk') applyEffect('hungry');
   }
   G.zombies = G.zombies.filter(z => z.y < H * T);
 }
 
 function hurtZombie(z, dmg, dir) {
   z.hp -= dmg; z.hurt = 0.2; z.kb = dir * 170; z.vy = -160; sfx('hit');
-  floatText(z.x + 5, z.y, '-' + dmg, '#fca5a5');
+  floatText(z.x + 5, z.y, '-' + fmtDmg(dmg), '#fca5a5');
   if (z.hp <= 0) {
     G.zombies = G.zombies.filter(q => q !== z); G.kills++;
-    burst(z.x + 5, z.y + 14, ['#7a9a4a', '#5d7a35', '#7a5a3a'], 14);
+    burst(z.x + 5, z.y + 14, ZOMBIE_BITS[z.kind], 14);
     if (G.st.bow && (z.arena || Math.random() < 0.5)) { const n = z.arena ? 3 : 2; G.st.arrows += n; floatText(z.x + 5, z.y - 8, `+${n} arrows`, '#fde68a'); }
   }
 }
 
-function hurtPlayer(d, dir) {
+// Returns true if Jamie actually got hurt (not while flashing after a hit).
+function hurtPlayer(d, dir, kb) {
   const p = G.p;
-  if (p.invul > 0 || mode !== 'play' || G.flags.bossDead) return;
+  if (p.invul > 0 || mode !== 'play' || G.flags.bossDead) return false;
   if (d < 99) {
     const blocked = d - damageAfterArmour(d, G.st.armour);
     d -= blocked;
     floatText(p.x + 5, p.y - 4, blocked ? `-${d} (🛡${blocked})` : `-${d}`, '#fca5a5');
   }
-  p.hp -= d;
-  if (p.hp > 0 && p.hp <= 8 && G.st.beef > 0) hint('Low health! Press E (or 🍖) to eat beef'); p.invul = 1; p.kb = dir * 220; p.vy = -200; sfx('hurt'); G.shake = 5;
+  p.hp -= d; addExhaustion(EXHAUSTION.hurt);
+  if (p.hp > 0 && p.hp <= 8 && G.st.beef > 0) hint('Low health! Press E (or 🍖) to eat beef');
+  p.invul = 1; p.kb = dir * (kb || 220); p.vy = -200; sfx('hurt'); G.shake = 5;
   if (p.hp <= 0) respawn();
+  return true;
 }
 
 function respawn() {
   const p = G.p; G.deaths++;
   burst(p.x + 5, p.y + 14, ['#f4f1ea', '#c89a62', '#2c3e66'], 20);
   toast('Ouch! Respawning… you keep all your stuff', 3);
-  Object.assign(p, { x: G.checkpoint.x, y: G.checkpoint.y, vx: 0, vy: 0, kb: 0, hp: p.max, hunger: HUNGER_MAX, walked: 0, invul: 2 });
+  Object.assign(p, { x: G.checkpoint.x, y: G.checkpoint.y, vx: 0, vy: 0, kb: 0, hp: p.max, food: HUNGER_MAX, sat: START_SAT, ex: 0, invul: 2 });
+  G.effects = { slow: 0, weak: 0, hungry: 0 };
   G.cam.x = clamp(p.x - VW / 2, 0, W * T - VW);
-  if (G.flags.arena && G.boss) {
-    G.zombies = G.zombies.filter(z => !z.arena); G.proj = [];
-    Object.assign(G.boss, { x: 226 * T, y: 8 * T, vx: 0, vy: 0, hp: Math.min(G.boss.max, G.boss.hp + 15), cd: 2.5, charge: 0 });
-    G.boss.phase = bossPhase(G.boss.hp, G.boss.max);
+  const b = G.boss;
+  if (G.flags.arena && b && b.state === 'fight') {
+    G.zombies = G.zombies.filter(z => !z.arena); G.skels = G.skels.filter(s => !s.arena); G.proj = [];
+    Object.assign(b, { x: LV.arena.bossX * T, vx: 0, vy: 0, hp: Math.min(b.max, b.hp + 15), cd: 2.5, charge: 0, windup: 0, leap: false, punchT: 0 });
+    if (b.kind !== 'sorceress') b.y = ARENA_FLOOR * T - b.h - 2;
+    b.phase = bossPhase(b.hp, b.max);
     if (G.st.bow) G.st.arrows = Math.max(G.st.arrows, 10);
-    G.boss.say = 'Full service broking!'; G.boss.sayT = 2;
+    bossSay({ ross: 'Full service broking!', sorceress: 'The cold always wins!', giant: 'Back for more?!' }[b.kind], false);
   }
 }
 
-// ── Zombie Ross ───────────────────────────────────────────────────────────
+// ── Bosses ────────────────────────────────────────────────────────────────
+function makeBoss(kind) {
+  const max = bossMaxHp(G.level);
+  const b = { kind, x: LV.arena.bossX * T, y: 2 * T, vx: 0, vy: 0, hp: max, max, onGround: false, facing: -1, walk: 0, hurt: 0, cd: 2.6, phase: 1, state: 'fight', dying: 0, say: null, sayT: 0, t: 0, charge: 0, windup: 0, punchT: 0, leap: false, fade: 1, tele: 6 };
+  if (kind === 'ross') Object.assign(b, { w: 15, h: 42 });
+  else if (kind === 'sorceress') Object.assign(b, { w: 14, h: 39, cd: 1.5, goX: b.x });
+  else Object.assign(b, { w: 25, h: 70, cd: 2 });
+  if (kind === 'sorceress') b.y = ARENA_FLOOR * T - b.h - 18;
+  return b;
+}
+
 function startArena() {
+  const a = LV.arena;
   G.flags.arena = true;
-  for (let x = GATE_X0; x <= GATE_X1; x++) for (let y = 0; y < surf[x]; y++) setTile(x, y, 10);
-  G.checkpoint = { x: (ARENA_X + 3) * T, y: ARENA_FLOOR * T - 28 };
-  G.boss = { x: 226 * T, y: 2 * T, w: 15, h: 42, vx: 0, vy: 0, hp: 80, max: 80, onGround: false, facing: -1, walk: 0, hurt: 0, cd: 2.6, phase: 1, charge: 0, state: 'fight', dying: 0, say: null, sayT: 0 };
+  for (const [x0, x1, y0, y1] of a.gate) fillRect(x0, y0, x1, y1, a.gateTile);
+  G.checkpoint = { x: a.checkX * T, y: ARENA_FLOOR * T - 28 };
+  if (LV.boss === 'giant') { G.zombies = []; G.skels = []; G.proj = []; }
+  G.boss = makeBoss(LV.boss);
   if (G.st.bow) G.st.arrows = Math.max(G.st.arrows, 10);
   G.shake = 8; sfx('boss');
-  toast('The gate slams shut! ZOMBIE ROSS appears!', 3.5);
-  bossSay('Full service broking!', true);
+  if (LV.boss === 'ross') { toast('The gate slams shut! ZOMBIE ROSS appears!', 3.5); bossSay('Full service broking!', true); }
+  else if (LV.boss === 'sorceress') { toast('The doors freeze shut! The STRAY SORCERESS rises!', 3.5); bossSay('The cold will take you!', true); }
+  else { toast('Single combat with the GIANT HUSK! Jump as he lands to dodge the slam', 4.5); bossSay('Nobody enters MY desert!', true); }
 }
 
 function bossSay(text, speak) {
   const b = G.boss; b.say = text; b.sayT = 2.4;
-  if (speak) voice(text, 0.4, 0.9, false);
+  const pitch = { ross: 0.4, sorceress: 1.6, giant: 0.1 }[b.kind];
+  if (speak) voice(text, pitch, 0.9, false);
 }
 
 function updateBoss(dt) {
@@ -1041,17 +1302,28 @@ function updateBoss(dt) {
   if (b.sayT > 0) { b.sayT -= dt; if (b.sayT <= 0) b.say = null; }
   if (b.state === 'dying') {
     b.dying += dt;
-    if (frameN % 3 === 0) burst(b.x + rand(0, b.w), b.y + rand(0, b.h), ['#6fae55', '#22d3ee', '#e879f9', '#ffffff'], 2, 90);
-    if (b.dying > 2.6) startOutro();
+    const cols = { ross: ['#6fae55', '#22d3ee', '#e879f9', '#ffffff'], sorceress: ['#9fe3ff', '#ffffff', '#2e5d8a'], giant: ['#c9a45a', '#e6cf8b', '#7a6440'] }[b.kind];
+    if (frameN % 3 === 0) burst(b.x + rand(0, b.w), b.y + rand(0, b.h), cols, 2, 90);
+    if (b.dying > 2.6) { b.state = 'gone'; bossDone(); }
     return;
   }
-  const p = G.p, dx = (p.x + p.w / 2) - (b.x + b.w / 2), dir = Math.sign(dx) || 1, ad = Math.abs(dx);
-  b.facing = dir;
+  if (b.state !== 'fight') return;
+  b.t += dt;
+  b.hurt = Math.max(0, b.hurt - dt);
   const ph = bossPhase(b.hp, b.max);
   if (ph !== b.phase) {
     b.phase = ph; b.cd = 0.8; G.shake = 7; sfx('boss');
-    bossSay(ph === 2 ? 'Full service broking!!' : 'FULL! SERVICE! BROKING!!!', true);
+    const lines = { ross: ['Full service broking!!', 'FULL! SERVICE! BROKING!!!'], sorceress: ['You will FREEZE for this!', 'BLIZZARD!!!'], giant: ['GRRRR! Now I\'m ANGRY!', 'SAND… STORM… SMASH!!!'] }[b.kind];
+    bossSay(lines[ph - 2], true);
   }
+  if (b.kind === 'ross') updateRoss(b, dt, ph);
+  else if (b.kind === 'sorceress') updateSorceress(b, dt, ph);
+  else updateGiant(b, dt, ph);
+}
+
+function updateRoss(b, dt, ph) {
+  const p = G.p, dx = (p.x + p.w / 2) - (b.x + b.w / 2), dir = Math.sign(dx) || 1, ad = Math.abs(dx);
+  b.facing = dir;
   const speed = [45, 60, 80][ph - 1], want = [130, 100, 40][ph - 1];
   let vx = 0;
   if (b.charge > 0) { b.charge -= dt; vx = b.chargeDir * 175; }
@@ -1062,13 +1334,12 @@ function updateBoss(dt) {
   move(b, dt);
   if (b.onGround && (b.hitWall || Math.random() < 0.004 || (p.y + p.h < b.y + 10 && Math.random() < 0.02))) b.vy = -380;
   if (vx) b.walk += dt * 7;
-  b.hurt = Math.max(0, b.hurt - dt);
   if (overlap(p, b)) hurtPlayer(ph === 1 ? 4 : 6, dir);
   b.cd -= dt;
-  if (b.cd <= 0) bossAttack(b, ph);
+  if (b.cd <= 0) rossAttack(b, ph);
 }
 
-function bossAttack(b, ph) {
+function rossAttack(b, ph) {
   const p = G.p, arenaZ = G.zombies.filter(z => z.arena).length, cap = [2, 3, 4][ph - 1], r = Math.random();
   const sx = b.x + b.w / 2 + b.facing * 10, sy = b.y + 18;
   const tx = p.x + p.w / 2, ty = p.y + 12;
@@ -1090,15 +1361,90 @@ function bossAttack(b, ph) {
   b.cd = [1.9, 1.4, 1.0][ph - 1] + Math.random() * 0.4;
 }
 
+// The Stray Sorceress can't hurt you herself. She floats, teleports and summons minions.
+function updateSorceress(b, dt, ph) {
+  const p = G.p, a = LV.arena, pcx = p.x + p.w / 2;
+  b.facing = Math.sign(pcx - (b.x + b.w / 2)) || 1;
+  b.y = ARENA_FLOOR * T - b.h - 10 - 8 * (1 + Math.sin(b.t * 1.6));
+  b.x += clamp(b.goX - b.x, -40 * dt, 40 * dt);
+  b.fade = Math.min(1, b.fade + dt * 2.5);
+  if (frameN % 5 === 0) G.parts.push({ x: b.x + rand(0, b.w), y: b.y + b.h - 2, vx: rand(-8, 8), vy: 10, t: 0.6, col: '#9fe3ff', s: 1.5 });
+  b.tele -= dt;
+  if (b.tele <= 0) {
+    // Teleport somewhere away from Jamie
+    let nx = b.x;
+    for (let k = 0; k < 8; k++) { nx = rand((a.x0 + 3) * T, (a.x1 - 3) * T); if (Math.abs(nx - pcx) > 110) break; }
+    burst(b.x + b.w / 2, b.y + b.h / 2, ['#9fe3ff', '#ffffff'], 16, 90);
+    b.x = nx; b.goX = nx; b.fade = 0; b.tele = [6, 5, 4][ph - 1];
+    sfx('pop');
+  } else if (Math.random() < 0.01) b.goX = clamp(b.x + rand(-60, 60), (a.x0 + 3) * T, (a.x1 - 3) * T);
+  b.cd -= dt;
+  if (b.cd <= 0) {
+    b.cd = [3, 2.5, 2][ph - 1];
+    const minions = G.zombies.filter(z => z.arena).length + G.skels.filter(s => s.arena).length;
+    if (minions < [3, 4, 5][ph - 1]) {
+      const sx = clamp(b.x + b.w / 2 + rand(-30, 30), (a.x0 + 1) * T, (a.x1 - 1) * T - 10), sy = ARENA_FLOOR * T - 28;
+      b.summons = (b.summons || 0) + 1;
+      if (b.summons % 2) G.zombies.push(makeZombie(sx, sy, 'snow', true));
+      else { const s = makeSkel(0, 'stray', sy); s.x = sx; s.arena = true; s.active = true; G.skels.push(s); }
+      burst(sx + 5, sy + 14, ['#9fe3ff', '#ffffff', '#2e5d8a'], 16, 80); sfx('egg');
+      if (Math.random() < 0.5) bossSay(['Rise, my frosty friends!', 'Strays, to me!', 'More snow, more zombies!'][b.summons % 3], true);
+    }
+  }
+}
+
+// The Giant Husk: big punches and a leaping body-slam. Jump as he lands to dodge the slam.
+function updateGiant(b, dt, ph) {
+  const p = G.p, dx = (p.x + p.w / 2) - (b.x + b.w / 2), dir = Math.sign(dx) || 1, ad = Math.abs(dx);
+  b.punchT = Math.max(0, b.punchT - dt);
+  if (b.leap) {
+    b.vx = b.leapVx;
+  } else if (b.windup > 0) {
+    b.vx = 0; b.windup -= dt;
+    if (b.windup <= 0) {
+      b.punchT = 0.3; sfx('hit'); G.shake = 6;
+      // The fist reaches 36px in front, and anyone hugging his body gets hit too.
+      const reach = { x: b.facing > 0 ? b.x : b.x - 36, y: b.y + 10, w: b.w + 36, h: b.h - 10 };
+      if (overlap(p, reach)) { hurtPlayer(10, b.facing, 420); floatText(p.x + 5, p.y - 14, 'POW!', '#fde047'); }
+    }
+  } else {
+    b.facing = dir;
+    b.vx = ad > 24 ? dir * [38, 48, 60][ph - 1] : 0;
+    b.cd -= dt;
+    if (b.cd <= 0 && b.onGround) {
+      if (ad < 64 && Math.random() < 0.7) { b.windup = [0.6, 0.5, 0.4][ph - 1]; bossSay('PUNCH!', false); }
+      else {
+        b.leap = true; b.vy = -560; b.leapVx = clamp(dx / 0.8, -280, 280); b.onGround = false;
+        bossSay('FLATTEN!', true);
+      }
+      b.cd = [2.3, 1.9, 1.5][ph - 1] + Math.random() * 0.4;
+    }
+  }
+  const wasAir = !b.onGround;
+  b.vy = Math.min(b.vy + GRAV * dt, 800);
+  move(b, dt);
+  if (b.vx) b.walk += dt * 5;
+  if (b.leap && wasAir && b.onGround) {
+    // SLAM! Anyone standing on the ground nearby gets flattened.
+    b.leap = false; b.vx = 0; G.shake = 12; sfx('boss');
+    burst(b.x + b.w / 2, b.y + b.h, ['#e6cf8b', '#c9a861', '#d9bf78'], 26, 140);
+    if (p.onGround && Math.abs(dx) < 80) { hurtPlayer(12, dir, 340); floatText(p.x + 5, p.y - 14, 'FLATTENED!', '#fde047'); }
+  }
+  if (!b.leap && overlap(p, b)) hurtPlayer(6, dir, 300);
+}
+
 function hurtBoss(dmg) {
   const b = G.boss; if (!b || b.state !== 'fight') return;
-  b.hp = Math.max(0, b.hp - dmg); b.hurt = 0.15; sfx('hit');
-  floatText(b.x + b.w / 2, b.y - 4, '-' + dmg, '#fca5a5');
+  if (b.kind === 'sorceress' && b.fade < 0.6) return;
+  if (b.kind === 'giant' && b.hurt > 0) return;
+  b.hp = Math.max(0, b.hp - dmg); b.hurt = b.kind === 'giant' ? 0.5 : 0.15; sfx('hit');
+  floatText(b.x + b.w / 2, b.y - 4, '-' + fmtDmg(dmg), '#fca5a5');
   if (b.hp <= 0) {
     b.state = 'dying'; G.flags.bossDead = true; G.endTime = G.time;
-    for (const z of G.zombies.filter(z => z.arena)) burst(z.x + 5, z.y + 14, '#7a9a4a', 10);
-    G.zombies = G.zombies.filter(z => !z.arena); G.proj = [];
-    bossSay('Broking… broken…', false); voice('Broking... broken...', 0.4, 0.7, true);
+    for (const z of G.zombies.filter(z => z.arena)) burst(z.x + 5, z.y + 14, ZOMBIE_BITS[z.kind], 10);
+    G.zombies = G.zombies.filter(z => !z.arena); G.skels = G.skels.filter(s => !s.arena); G.proj = [];
+    const last = { ross: ['Broking… broken…', 'Broking... broken...', 0.4], sorceress: ['No… I\'m… melting…', 'No... I\'m... melting...', 1.6], giant: ['I\'ll… be… back… to sand…', 'I\'ll be... back... to sand...', 0.1] }[b.kind];
+    b.say = last[0]; b.sayT = 2.4; voice(last[1], last[2], 0.7, true);
     sfx('boss'); G.shake = 10;
   }
 }
@@ -1109,7 +1455,7 @@ function hatch(x, y) {
   burst(x, y, ['#fffbe8', '#fde68a'], 10, 60); sfx('pop');
   const cap = [2, 3, 4][(G.boss ? G.boss.phase : 1) - 1];
   if (G.zombies.filter(z => z.arena).length < cap + 1 && G.flags.arena && !G.flags.bossDead) {
-    const z = makeZombie(clamp(x - 5, (ARENA_X + 1) * T, (ARENA_END - 1) * T - 10), ty * T - 28, true);
+    const z = makeZombie(clamp(x - 5, (LV.arena.x0 + 1) * T, LV.arena.x1 * T - 10), ty * T - 28, 'zombie', true);
     G.zombies.push(z); floatText(x, y - 10, 'zombie!', '#a3e635');
   }
 }
@@ -1121,56 +1467,96 @@ function updateProj(dt) {
     if (solidAt(Math.floor(pr.x / T), Math.floor(pr.y / T)) && pr.y > 0) {
       pr.life = 0;
       if (pr.type === 'egg') hatch(pr.x - pr.vx * dt, pr.y - pr.vy * dt);
-      else burst(pr.x, pr.y, '#c8a070', 3, 30);
+      else burst(pr.x, pr.y, pr.type === 'snow' ? '#ffffff' : '#c8a070', pr.type === 'snow' ? 6 : 3, 30);
       continue;
     }
     const box = { x: pr.x - 3, y: pr.y - 3, w: 6, h: 6 };
     if (pr.owner === 'p') {
+      const dmg = pr.dmg || 4, dir = Math.sign(pr.vx) || 1;
       const z = G.zombies.find(z => overlap(box, z));
-      if (z) { hurtZombie(z, 4, Math.sign(pr.vx) || 1); pr.life = 0; continue; }
+      if (z) { hurtZombie(z, dmg, dir); pr.life = 0; continue; }
       const cw = G.cows.find(cw => overlap(box, cw));
-      if (cw) { hurtCow(cw, 4); pr.life = 0; continue; }
+      if (cw) { hurtCow(cw, dmg); pr.life = 0; continue; }
       const sk = G.skels.find(sk => overlap(box, sk));
-      if (sk) { hurtSkel(sk, 4, Math.sign(pr.vx) || 1); pr.life = 0; continue; }
-      if (G.boss && G.boss.state === 'fight' && overlap(box, G.boss)) { hurtBoss(4); pr.life = 0; }
+      if (sk) { hurtSkel(sk, dmg, dir); pr.life = 0; continue; }
+      if (G.boss && G.boss.state === 'fight' && overlap(box, G.boss)) { hurtBoss(dmg); pr.life = 0; }
     } else if (overlap(box, p)) {
       pr.life = 0;
-      hurtPlayer(3, Math.sign(pr.vx) || 1);
+      if (pr.type === 'snow') { burst(pr.x, pr.y, '#ffffff', 8, 50); if (!G.flags.bossDead) applyEffect('slow'); continue; }
+      if (hurtPlayer(3, Math.sign(pr.vx) || 1) && pr.fx) applyEffect(pr.fx);
       if (pr.type === 'egg') hatch(pr.x, pr.y - 20);
     }
   }
   G.proj = G.proj.filter(pr => pr.life > 0 && pr.x > 0 && pr.x < W * T);
 }
 
+// ── Portals to the next level ─────────────────────────────────────────────
+function portalInside() {
+  const o = G.portal;
+  return { x: (o.tx + 1) * T, y: (ARENA_FLOOR - 3) * T, w: 2 * T, h: 3 * T };
+}
+function updatePortal(dt) {
+  const o = G.portal; if (!o) return;
+  o.t += dt;
+  const box = portalInside();
+  if (frameN % 4 === 0) G.parts.push({ x: box.x + rand(0, box.w), y: box.y + rand(0, box.h), vx: rand(-10, 10), vy: -30, t: 0.7, col: o.kind === 'ice' ? '#bfe3ff' : '#fff3b0', s: 2 });
+  const p = G.p;
+  if (overlap(p, { x: box.x + 6, y: box.y, w: box.w - 12, h: box.h })) startWarp();
+}
+function drawPortal(c, o) {
+  const frame = o.kind === 'ice' ? 14 : 17;
+  for (let i = 0; i < 4; i++) c.drawImage(TEX[frame][0], (o.tx + i) * T, (ARENA_FLOOR - 4) * T);
+  for (let j = 1; j <= 3; j++) { c.drawImage(TEX[frame][0], o.tx * T, (ARENA_FLOOR - 4 + j) * T); c.drawImage(TEX[frame][0], (o.tx + 3) * T, (ARENA_FLOOR - 4 + j) * T); }
+  const b = portalInside();
+  c.fillStyle = o.kind === 'ice' ? '#2563eb' : '#eab308'; c.fillRect(b.x, b.y, b.w, b.h);
+  const hi = o.kind === 'ice' ? ['#60a5fa', '#bfdbfe'] : ['#facc15', '#fef08a'];
+  for (let i = 0; i < 26; i++) {
+    const yy = (i * 7 + o.t * 30) % b.h, xx = (i * 11 + Math.sin(o.t * 3 + i) * 4 + 32) % b.w;
+    c.fillStyle = hi[i % 2]; c.fillRect(b.x + xx, b.y + b.h - yy, 2, 3);
+  }
+}
+
 // ── Rendering: world ──────────────────────────────────────────────────────
 const SLOT_RECTS = [0, 1, 2, 3].map(i => ({ x: VW / 2 - 50 + i * 25, y: VH - 27, w: 23, h: 23 }));
+const SKIES = { day: ['#5fb3f0', '#cdeefe', '#86c79a', '#ffffff'], snow: ['#9db8cf', '#e8f1f7', '#e4edf3', '#dbe5ec'], desert: ['#f0a25a', '#fde7b0', '#e3c27a', null] };
 
-function drawSky(camX, camY) {
-  const c = ctx;
+function drawSky(camX, camY, sky) {
+  const c = ctx, [top, bot, hill, cloud] = SKIES[sky];
   const g = c.createLinearGradient(0, 0, 0, VH);
-  g.addColorStop(0, '#5fb3f0'); g.addColorStop(1, '#cdeefe');
+  g.addColorStop(0, top); g.addColorStop(1, bot);
   c.fillStyle = g; c.fillRect(0, 0, VW, VH);
-  const purple = clamp((camX - 172 * T) / (18 * T), 0, 1);
-  // sun + clouds
-  c.fillStyle = '#fff6c2'; c.fillRect(380 - camX * 0.02, 30, 22, 22);
-  c.fillStyle = 'rgba(255,255,255,.9)';
-  for (let i = 0; i < 9; i++) {
-    const cx = ((i * 173 - camX * 0.15) % (VW + 200) + VW + 200) % (VW + 200) - 100, cy = 24 + (i * 37) % 60 - camY * 0.05;
-    c.fillRect(cx, cy, 44, 8); c.fillRect(cx + 8, cy - 6, 24, 6);
+  if (sky === 'desert') { c.fillStyle = '#fff3b0'; c.fillRect(350 - camX * 0.02, 22, 36, 36); c.fillStyle = 'rgba(255,243,176,.35)'; c.fillRect(342 - camX * 0.02, 14, 52, 52); }
+  else { c.fillStyle = sky === 'snow' ? '#f8fbff' : '#fff6c2'; c.fillRect(380 - camX * 0.02, 30, 22, 22); }
+  if (cloud) {
+    c.fillStyle = cloud;
+    for (let i = 0; i < 9; i++) {
+      const cx = ((i * 173 - camX * 0.15) % (VW + 200) + VW + 200) % (VW + 200) - 100, cy = 24 + (i * 37) % 60 - camY * 0.05;
+      c.fillRect(cx, cy, 44, 8); c.fillRect(cx + 8, cy - 6, 24, 6);
+    }
   }
-  // far hills
-  c.fillStyle = '#86c79a';
+  c.fillStyle = hill;
   for (let x = 0; x < VW; x += 4) {
     const wx = x + camX * 0.35, h = 50 + 18 * Math.sin(wx * 0.013) + 10 * Math.sin(wx * 0.031);
     c.fillRect(x, VH - h - 40 - (camY - 200) * 0.2, 4, 400);
   }
-  if (purple > 0) { c.fillStyle = `rgba(30,8,52,${purple * 0.85})`; c.fillRect(0, 0, VW, VH); }
+  if (sky === 'day' && LV && LV.level === 1) {
+    const purple = clamp((camX - 172 * T) / (18 * T), 0, 1);
+    if (purple > 0) { c.fillStyle = `rgba(30,8,52,${purple * 0.85})`; c.fillRect(0, 0, VW, VH); }
+  }
+}
+function drawSnowfall(camX) {
+  const c = ctx; c.fillStyle = 'rgba(255,255,255,.85)';
+  for (let i = 0; i < 50; i++) {
+    const sp = 0.4 + (i % 4) * 0.15;
+    const x = ((i * 97 + Math.sin(frameN / 40 + i) * 12 - camX * 0.4) % VW + VW) % VW, y = (i * 53 + frameN * sp) % VH;
+    c.fillRect(x, y, i % 3 ? 1.5 : 2.5, i % 3 ? 1.5 : 2.5);
+  }
 }
 
 function renderWorld() {
   const c = ctx, cam = G.cam;
   c.setTransform(SC, 0, 0, SC, 0, 0);
-  drawSky(cam.x, cam.y);
+  drawSky(cam.x, cam.y, LV.sky);
   const sx = G.shake ? rand(-G.shake, G.shake) : 0, sy = G.shake ? rand(-G.shake, G.shake) : 0;
   c.save();
   c.translate(-Math.round(cam.x) + Math.round(sx), -Math.round(cam.y) + Math.round(sy));
@@ -1179,8 +1565,9 @@ function renderWorld() {
   const flick = (frameN >> 4) & 1;
   for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
     const id = world[ty * W + tx];
-    if (id === 0 || id === 6 || id === 7 || id === 11) {
-      if (ty > surf0[tx] && tx < GATE_X0) c.drawImage(ty - surf0[tx] <= 3 ? BACK.dirt : BACK.stone, tx * T, ty * T);
+    if (!TILE_DEF[id].solid) {
+      const back = LV.back(tx, ty);
+      if (back) c.drawImage(back, tx * T, ty * T);
       if (id === 0) continue;
     }
     c.drawImage(TEX[id][id === 10 ? (flick + tx + ty) & 1 : 0], tx * T, ty * T);
@@ -1201,18 +1588,20 @@ function renderWorld() {
       c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 1; c.strokeRect(tx * T + 0.5, ty * T + 0.5, T - 1, T - 1);
     }
   }
-  // signs
-  drawSign(c, 4 * T, surf[4] * T, '→ ross.exe');
-  drawSign(c, (GATE_X0 - 3) * T, surf[GATE_X0 - 3] * T, 'FIREWALL ahead!');
+  for (const [x, text] of LV.signs) drawSign(c, x * T, surf0[x] * T, text);
+  if (G.portal) drawPortal(c, G.portal);
   // entities
   for (const cw of G.cows) drawCow(c, cw);
-  for (const sk of G.skels) drawPerson(c, sk.x, sk.y, 'skeleton', { facing: sk.facing, walk: sk.walk, flash: sk.hurt > 0, tool: 'bow', tier: 0 });
-  for (const z of G.zombies) drawPerson(c, z.x, z.y, 'zombie', { facing: z.facing, walk: z.walk, flash: z.hurt > 0 });
+  for (const sk of G.skels) drawPerson(c, sk.x, sk.y, SKEL_LOOK[sk.kind], { facing: sk.facing, walk: sk.walk, flash: sk.hurt > 0, tool: 'bow', tier: 0 });
+  for (const z of G.zombies) drawPerson(c, z.x, z.y, ZOMBIE_LOOK[z.kind], { facing: z.facing, walk: z.walk, flash: z.hurt > 0 });
   const b = G.boss;
-  if (b) {
-    if (b.state === 'dying') { c.save(); c.globalAlpha = clamp(1 - b.dying / 2.4, 0, 1); }
-    drawPerson(c, b.x, b.y, 'rossZ', { facing: b.facing, walk: b.walk, scale: 1.5, flash: b.hurt > 0 });
-    if (b.state === 'dying') c.restore();
+  if (b && b.state !== 'gone') {
+    c.save();
+    c.globalAlpha = b.state === 'dying' ? clamp(1 - b.dying / 2.4, 0, 1) : b.fade;
+    if (b.kind === 'ross') drawPerson(c, b.x, b.y, 'rossZ', { facing: b.facing, walk: b.walk, scale: 1.5, flash: b.hurt > 0 });
+    else if (b.kind === 'sorceress') drawPerson(c, b.x, b.y, 'sorceress', { facing: b.facing, walk: 0, scale: 1.4, flash: b.hurt > 0 });
+    else drawPerson(c, b.x, b.y, 'husk', { facing: b.facing, walk: b.walk, scale: 2.5, flash: b.hurt > 0 || (b.windup > 0 && (frameN >> 2) % 2), punch: b.punchT > 0 });
+    c.restore();
   }
   const p = G.p;
   if (!(p.invul > 0 && (frameN >> 2) % 2)) {
@@ -1225,11 +1614,14 @@ function renderWorld() {
     if (pr.type === 'egg') {
       c.fillStyle = '#fffbe8'; c.fillRect(pr.x - 3, pr.y - 4, 6, 8); c.fillRect(pr.x - 2, pr.y - 5, 4, 1);
       c.fillStyle = '#d6b98a'; c.fillRect(pr.x - 1, pr.y - 2, 1, 1); c.fillRect(pr.x + 1, pr.y + 1, 1, 1);
+    } else if (pr.type === 'snow') {
+      c.fillStyle = '#ffffff'; c.fillRect(pr.x - 3, pr.y - 3, 6, 6);
+      c.fillStyle = '#cfe3f0'; c.fillRect(pr.x, pr.y, 3, 3);
     } else {
       const L = Math.hypot(pr.vx, pr.vy) || 1, ux = pr.vx / L, uy = pr.vy / L;
       c.strokeStyle = pr.owner === 'b' ? '#4a2a18' : '#8a5a2b'; c.lineWidth = 1.5;
       c.beginPath(); c.moveTo(pr.x - ux * 9, pr.y - uy * 9); c.lineTo(pr.x, pr.y); c.stroke();
-      c.fillStyle = '#d0d0d6'; c.fillRect(pr.x - 1, pr.y - 1, 2, 2);
+      c.fillStyle = pr.fx === 'slow' ? '#7dd3fc' : pr.fx === 'weak' ? '#a855f7' : '#d0d0d6'; c.fillRect(pr.x - 1.5, pr.y - 1.5, 3, 3);
       c.fillStyle = pr.owner === 'b' ? '#ef4444' : '#f4f1ea'; c.fillRect(pr.x - ux * 9 - 1, pr.y - uy * 9 - 1, 2, 2);
     }
   }
@@ -1237,8 +1629,9 @@ function renderWorld() {
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 7px ui-monospace, Menlo, monospace';
   for (const f of G.floats) { c.globalAlpha = clamp(f.t / 0.5, 0, 1); c.fillStyle = '#000'; c.fillText(f.text, f.x + 0.6, f.y + 0.6); c.fillStyle = f.col; c.fillText(f.text, f.x, f.y); }
   c.globalAlpha = 1;
-  if (b && b.say) bubble(c, b.x + b.w / 2, b.y - 2, b.say, { bg: '#fde047', minX: cam.x, maxX: cam.x + VW });
+  if (b && b.say && b.state !== 'gone') bubble(c, b.x + b.w / 2, b.y - 2, b.say, { bg: b.kind === 'sorceress' ? '#bfe9ff' : '#fde047', minX: cam.x, maxX: cam.x + VW });
   c.restore();
+  if (LV.sky === 'snow' && !(G.flags.arena && !G.flags.bossDead)) drawSnowfall(cam.x);
   drawHUD();
 }
 
@@ -1251,6 +1644,14 @@ function drawSign(c, x, y, text) {
   c.fillStyle = '#1a1000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x + 7, y - 19.5);
 }
 
+function objectiveText() {
+  if (G.portal) return G.level === 1 ? 'Step into the ice portal →' : 'Step into the sandstone portal →';
+  if (G.level === 1) return nextObjective(G.st, G.flags);
+  if (G.flags.bossDead) return 'You did it!';
+  if (G.flags.arena) return G.level === 2 ? 'Defeat the Stray Sorceress! (bow or sword)' : 'Defeat the Giant Husk! Jump when he slams';
+  return G.level === 2 ? 'Head east → to the Icy Fortress' : 'Cross the desert → find the Giant Husk';
+}
+
 function drawHUD() {
   const c = ctx; c.setTransform(SC, 0, 0, SC, 0, 0);
   const p = G.p;
@@ -1258,8 +1659,17 @@ function drawHUD() {
   c.fillStyle = 'rgba(10,10,20,.55)'; c.fillRect(4, 4, 102, 16);
   for (let i = 0; i < 10; i++) drawHeart(c, 7 + i * 10, 8, p.hp >= 2 * i + 2, p.hp === 2 * i + 1);
   c.fillStyle = 'rgba(10,10,20,.55)'; c.fillRect(4, 21, 102, 14);
-  const low = p.hunger <= 3 && (frameN >> 4) % 2;
-  for (let i = 0; i < 10; i++) drawDrumstick(c, 7 + i * 10, 23 + (low ? (i % 2) : 0), p.hunger >= i + 1);
+  const low = p.food <= 6 && (frameN >> 4) % 2, sick = G.effects.hungry > 0;
+  for (let i = 0; i < 10; i++) drawDrumstick(c, 7 + i * 10, 23 + (low ? (i % 2) : 0), p.food >= 2 * i + 2, p.food === 2 * i + 1, sick);
+  // effects
+  let ex = 4;
+  c.font = 'bold 7px -apple-system, Segoe UI, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
+  for (const [k, label, colr] of [['slow', '❄ Slowness', '#7dd3fc'], ['weak', '💔 Weakness', '#c084fc'], ['hungry', '🤢 Hunger', '#a3e635']]) {
+    const t = G.effects[k]; if (t <= 0) continue;
+    const txt = `${label} ${Math.ceil(t)}s`, w = c.measureText(txt).width + 8;
+    c.fillStyle = 'rgba(10,10,20,.7)'; c.fillRect(ex, 38, w, 12);
+    c.fillStyle = colr; c.fillText(txt, ex + 4, 44.5); ex += w + 3;
+  }
   if (G.st.armour) {
     const [base, dark] = ARMOUR_COLS[G.st.armour];
     c.fillStyle = 'rgba(10,10,20,.55)'; c.fillRect(108, 4, 40, 16);
@@ -1284,7 +1694,7 @@ function drawHUD() {
     c.fillStyle = G.st[k] > 0 ? '#f0ede6' : '#6b6478'; c.fillText(String(G.st[k]), x + 12, 12.5);
   });
   // objective
-  const obj = nextObjective(G.st, G.flags);
+  const obj = objectiveText();
   c.font = 'bold 8px -apple-system, Segoe UI, sans-serif'; c.textAlign = 'center';
   const ow = c.measureText(obj).width + 16;
   c.fillStyle = 'rgba(10,10,20,.7)'; c.fillRect(VW / 2 - ow / 2, 24, ow, 14);
@@ -1298,7 +1708,7 @@ function drawHUD() {
     c.fillStyle = '#3a1620'; c.fillRect(bx, by, bw, 10);
     c.fillStyle = b.phase === 3 ? '#ff3b3b' : b.phase === 2 ? '#f97316' : '#6fae55'; c.fillRect(bx, by, bw * b.hp / b.max, 10);
     c.fillStyle = '#fff'; c.font = 'bold 7px ui-monospace, Menlo, monospace';
-    c.fillText(`ZOMBIE ROSS ${'★'.repeat(b.phase)}`, VW / 2, by + 5.5);
+    c.fillText(`${BOSS_NAME[b.kind]} ${'★'.repeat(b.phase)}`, VW / 2, by + 5.5);
   }
   // hotbar
   const names = ['Sword', 'Pickaxe', 'Bow', 'Blocks'];
@@ -1321,7 +1731,7 @@ function drawHUD() {
   c.font = 'bold 7px -apple-system, Segoe UI, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#f0ede6';
   const toolName = G.slot === 0 ? (G.st.sword ? TIER_NAMES[G.st.sword] + ' Sword' : 'Fists') : G.slot === 1 ? (G.st.pick ? TIER_NAMES[G.st.pick] + ' Pickaxe' : 'Hands (mine)') : names[G.slot];
   c.fillText(toolName, VW / 2, VH - 33);
-  c.textAlign = 'left'; c.fillStyle = 'rgba(240,237,230,.6)'; c.fillText('C = craft · E = eat', 6, VH - 10);
+  c.textAlign = 'left'; c.fillStyle = 'rgba(240,237,230,.6)'; c.fillText(`Level ${G.level} · C = craft · E = eat`, 6, VH - 10);
   c.textAlign = 'right'; c.fillText('⏱ ' + formatTime(G.time), VW - 6, VH - 10);
   if (G.toast) {
     c.font = 'bold 9px -apple-system, Segoe UI, sans-serif'; c.textAlign = 'center';
@@ -1474,7 +1884,7 @@ function drawOutro(t) {
 
 function drawTitleScene() {
   const c = ctx; c.setTransform(SC, 0, 0, SC, 0, 0);
-  drawSky(0, 200);
+  drawSky(0, 200, 'day');
   for (let x = 0; x < VW; x += T) { c.drawImage(TEX[1][0], x, 214); for (let y = 230; y < VH; y += T) c.drawImage(TEX[y > 250 ? 3 : 2][0], x, y); }
   const bob = Math.sin(frameN / 12);
   drawPerson(c, 40, 214 - 56, 'jamie', { facing: 1, scale: 2, tool: 'sword', tier: 3, walk: 0 });
@@ -1486,22 +1896,70 @@ function drawTitleScene() {
 const $ = (id) => document.getElementById(id);
 function showOverlay(id) { for (const o of document.querySelectorAll('.overlay')) o.classList.toggle('show', o.id === id); }
 
-function startGame() {
-  newGame(); scene = { t: 0 }; mode = 'intro'; showOverlay(null);
+function startGame(level) {
+  newGame(level || 1); scene = { t: 0 }; mode = 'intro'; showOverlay(null);
   voice('', 1, 1, true);
 }
 function beginPlay() {
   if (mode !== 'intro') return;
   mode = 'play'; showOverlay(null);
-  toast('Where am I?! Better get some wood…', 3.5);
+  toast(LEVEL_INFO[G.level].start, 4);
+  if (G.startLevel > 1) setTimeout(() => { if (mode === 'play' && G.time < 6) toast('You start with a kit: sword, pickaxe, bow, armour and food', 4); }, 4200);
 }
 function startOutro() { if (mode !== 'play') return; mode = 'outro'; scene = { t: 0 }; pointer.down = false; sfx('win'); }
+
+// After the Level 1 and Level 2 bosses: pizza ending, or through a portal to the next level.
+function bossDone() {
+  if (G.level >= 3) { startOutro(); return; }
+  mode = 'choice'; clearInput();
+  const next = G.level + 1;
+  $('cTitle').textContent = G.level === 1 ? 'Zombie Ross is beaten!' : 'The Stray Sorceress is beaten!';
+  $('cText').textContent = next === 2
+    ? 'An ice portal is humming… Go home for pizza now, or step through to a frozen tundra full of snow zombies and strays?'
+    : 'A sandstone portal glows… Go home for pizza now, or step through to a scorching desert and the Giant Husk?';
+  $('nextBtn').textContent = next === 2 ? '🧊 Level 2: Frozen Tundra' : '🏜 Level 3: Scorching Desert';
+  showOverlay('choiceOv');
+}
+function chooseNext() {
+  if (mode !== 'choice') return;
+  mode = 'play'; showOverlay(null); G.endTime = 0;
+  G.portal = { tx: LV.arena.portalX, kind: G.level === 1 ? 'ice' : 'sand', t: 0 };
+  const b = portalInside(); burst(b.x + b.w / 2, b.y + b.h / 2, G.level === 1 ? ['#bfe3ff', '#2563eb'] : ['#fde68a', '#eab308'], 30, 120);
+  sfx('craft'); toast('A portal appeared! Walk into it →', 3);
+}
+function choosePizza() { if (mode !== 'choice') return; mode = 'play'; showOverlay(null); startOutro(); }
+function startWarp() { if (mode !== 'play') return; mode = 'warp'; scene = { t: 0, next: G.level + 1 }; clearInput(); sfx('win'); }
+function finishWarp() {
+  if (mode !== 'warp') return;
+  enterLevel(scene.next); mode = 'play';
+  toast(LEVEL_INFO[G.level].start, 4.5);
+}
+function drawWarp(t) {
+  const c = ctx; c.setTransform(SC, 0, 0, SC, 0, 0);
+  const ice = scene.next === 2, cx = VW / 2, cy = VH / 2;
+  c.fillStyle = ice ? '#06122a' : '#2a1804'; c.fillRect(0, 0, VW, VH);
+  const cols = ice ? ['#2563eb', '#60a5fa', '#bfdbfe', '#ffffff'] : ['#eab308', '#facc15', '#fde68a', '#fff7d6'];
+  for (let i = 0; i < 90; i++) {
+    const a = i * 0.45 + t * 3.2, r = ((i * 7 + t * 70) % 180);
+    c.fillStyle = cols[i % cols.length]; c.fillRect(cx + Math.cos(a) * r - 3, cy + Math.sin(a) * r * 0.8 - 3, 6, 6);
+  }
+  const s = Math.max(0.3, 3 * (1 - t / 3));
+  c.save(); c.translate(cx, cy); c.rotate(t * 4); drawPerson(c, -5 * s, -14 * s, 'jamie', { facing: 1, scale: s, walk: t * 20 }); c.restore();
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = 'bold 26px -apple-system, Segoe UI, sans-serif'; c.fillStyle = '#ffffff'; c.fillText(`LEVEL ${scene.next}`, cx, 46);
+  c.font = 'bold 14px -apple-system, Segoe UI, sans-serif'; c.fillStyle = cols[2]; c.fillText(LEVEL_INFO[scene.next].name, cx, 72);
+  if (t > 2.5) { c.fillStyle = `rgba(255,255,255,${clamp((t - 2.5) / 0.5, 0, 1)})`; c.fillRect(0, 0, VW, VH); }
+  if (t > 3.1) finishWarp();
+}
 function showWin() {
   if (mode === 'win') return;
   mode = 'win';
   const secs = G.endTime || G.time;
+  const key = G.startLevel === 1 && G.level === 1 ? BEST_KEY : `${BEST_KEY}.${G.startLevel}-${G.level}`;
   let best = null;
-  try { best = parseFloat(localStorage.getItem(BEST_KEY)); if (!(best > 0) || secs < best) { localStorage.setItem(BEST_KEY, String(secs)); best = secs; } } catch (e) { best = secs; }
+  try { best = parseFloat(localStorage.getItem(key)); if (!(best > 0) || secs < best) { localStorage.setItem(key, String(secs)); best = secs; } } catch (e) { best = secs; }
+  $('wTitle').textContent = ['You beat Zombie Ross! 🍕', 'You beat the Stray Sorceress! 🍕', 'You beat the Giant Husk! 🍕'][G.level - 1];
+  $('wText').textContent = G.level === 1 ? 'ross.exe has been deleted. And the real Ross brought pizza.' : `You made it through Level ${G.level}. ross.exe is deleted, and the real Ross brought pizza.`;
   $('wTime').textContent = formatTime(secs);
   $('wBest').textContent = best ? formatTime(best) : '—';
   $('wKills').textContent = G.kills;
@@ -1539,16 +1997,18 @@ $('recipeList').addEventListener('click', (e) => {
 });
 $('craftClose').onclick = closeCraft;
 $('tEat').addEventListener('pointerdown', (e) => { e.preventDefault(); eat(); });
-$('playBtn').onclick = startGame;
-$('againBtn').onclick = startGame;
+for (const b of document.querySelectorAll('[data-level]')) b.onclick = () => startGame(+b.dataset.level);
+$('againBtn').onclick = () => { mode = 'title'; showOverlay('titleOv'); };
 $('resumeBtn').onclick = togglePause;
-$('restartBtn').onclick = startGame;
+$('restartBtn').onclick = () => startGame(G.startLevel);
+$('nextBtn').onclick = chooseNext;
+$('pizzaBtn').onclick = choosePizza;
 $('unstuckBtn').onclick = () => {
   // Put Jamie on top of the nearest column whose ground is higher than he is.
   const p = G.p, cx = Math.floor((p.x + p.w / 2) / T);
   let spot = null;
-  for (let k = 0; k <= 12 && !spot; k++) for (const tx of [cx + k, cx - k]) {
-    if (tx < 1 || tx >= W - 1 || (tx >= GATE_X0 && tx <= GATE_X1)) continue;
+  for (let k = 0; k <= 12 && !spot && !G.flags.arena; k++) for (const tx of [cx + k, cx - k]) {
+    if (tx < 1 || tx >= LV.arena.noUnstuck) continue;
     let ty = 0; while (ty < H && !solidAt(tx, ty)) ty++;
     if (ty >= 3 && ty * T - p.h < p.y - 4) { spot = { x: tx * T + 3, y: ty * T - p.h }; break; }
   }
@@ -1563,7 +2023,7 @@ $('muteBtn').onclick = () => { muted = !muted; $('muteBtn').textContent = muted 
 // Input
 const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', Space: 'jump', ArrowDown: 'down', KeyS: 'down', KeyJ: 'use', KeyF: 'use', KeyK: 'use' };
 window.addEventListener('keydown', (e) => {
-  if (mode === 'title' && (e.code === 'Enter')) { startGame(); return; }
+  if (mode === 'title' && (e.code === 'Enter')) { startGame(1); return; }
   if (mode === 'intro' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { e.preventDefault(); beginPlay(); return; }
   if (mode === 'outro' && scene.t > 8 && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); showWin(); return; }
   if (e.code === 'KeyM') { $('muteBtn').click(); return; }
@@ -1615,6 +2075,7 @@ function frame(ts) {
   else acc = 0;
   if (mode === 'intro') { scene.t += dt; drawIntro(scene.t); }
   else if (mode === 'outro') { scene.t += dt; drawOutro(scene.t); }
+  else if (mode === 'warp') { scene.t += dt; drawWarp(scene.t); }
   else if (mode === 'title') drawTitleScene();
   else if (mode === 'win') drawOutro(20);
   else renderWorld();
