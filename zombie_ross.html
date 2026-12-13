@@ -91,6 +91,7 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
           <b>Click / J</b><span>Use: swing, mine, shoot or place</span>
           <b>1 2 3 4</b><span>Sword · Pickaxe · Bow · Blocks</span>
           <b>C</b><span>Crafting</span>
+          <b>W + J</b><span>Mine upwards (dig your way out!)</span>
           <b>S + J</b><span>Mine (or place) below you</span>
           <b>P</b><span>Pause</span>
         </div>
@@ -111,6 +112,7 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
         <h2>Paused</h2>
         <p>Zombie Ross is waiting patiently. Probably.</p>
         <button class="btn go" id="resumeBtn">▶ Resume</button>
+        <button class="btn alt" id="unstuckBtn">⤒ I'm stuck!</button>
         <button class="btn alt" id="restartBtn">↺ Start over</button>
       </div>
     </div>
@@ -146,7 +148,7 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
   </div>
 
   <div class="help">
-    <b>Tip:</b> hold the mouse (or J) on a block to mine it. Tap the hotbar or press 1–4 to switch item. On a touch screen, tap the world to use your item.
+    <b>Tip:</b> hold the mouse (or J) on a block to mine it. W + J digs upwards. Really stuck? Press P → I'm stuck. Tap the hotbar or press 1–4 to switch item. On a touch screen, tap the world to use your item.
   </div>
 </div>
 
@@ -601,9 +603,14 @@ function update(dt) {
   let ax = 0; if (keys.left) ax -= 1; if (keys.right) ax += 1;
   p.vx = ax * MOVE + p.kb; p.kb *= 0.86; if (Math.abs(p.kb) < 4) p.kb = 0;
   if (ax) p.facing = ax;
-  if (keys.jump && p.onGround) { p.vy = -JUMP_V; sfx('jump'); }
+  if ((keys.jump || (keys.up && !keys.use)) && p.onGround) { p.vy = -JUMP_V; sfx('jump'); }
   p.vy = Math.min(p.vy + GRAV * dt, 700);
   move(p, dt);
+  // Walk straight up one-block steps, so dug stairs are easy to climb.
+  if (ax && p.hitWall && p.onGround) {
+    const fx = ax > 0 ? Math.floor((p.x + p.w + 1) / T) : Math.floor((p.x - 1) / T), foot = Math.floor((p.y + p.h - 1) / T);
+    if (solidAt(fx, foot) && !solidAt(fx, foot - 1) && !solidAt(fx, foot - 2)) p.vy = -260;
+  }
   if (ax && p.onGround) p.walk += dt * 12;
   p.invul = Math.max(0, p.invul - dt); p.cd = Math.max(0, p.cd - dt); p.swing = Math.max(0, p.swing - dt);
   G.msgCd -= dt; G.shake = Math.max(0, G.shake - dt * 20);
@@ -639,7 +646,14 @@ function pickTarget() {
     for (const tx of [ptx, Math.floor(p.x / T), Math.floor((p.x + p.w - 0.01) / T)]) if (tileAt(tx, ty)) return { tx, ty };
     return null;
   }
-  if (keys.jump) { const ty = Math.floor((p.y - 2) / T); if (tileAt(ptx, ty)) return { tx: ptx, ty }; }
+  if (keys.up) {
+    // Straight up first, then diagonally up in front, so Jamie can dig a staircase out of a hole.
+    const head = Math.floor(p.y / T), above = head - 1;
+    const fx = p.facing > 0 ? Math.floor((p.x + p.w + 3) / T) : Math.floor((p.x - 3) / T);
+    const opts = [[ptx, above], [Math.floor(p.x / T), above], [Math.floor((p.x + p.w - 0.01) / T), above], [fx, above], [fx, head]];
+    for (const [tx, ty] of opts) if (tileAt(tx, ty)) return { tx, ty };
+    return null;
+  }
   const tx = p.facing > 0 ? Math.floor((p.x + p.w + 3) / T) : Math.floor((p.x - 3) / T);
   const rows = [p.y + p.h - 3, p.y + 14, p.y + 3].map(yy => Math.floor(yy / T));
   for (const ty of rows) if (tileAt(tx, ty)) return { tx, ty };
@@ -1274,11 +1288,25 @@ $('playBtn').onclick = startGame;
 $('againBtn').onclick = startGame;
 $('resumeBtn').onclick = togglePause;
 $('restartBtn').onclick = startGame;
+$('unstuckBtn').onclick = () => {
+  // Put Jamie on top of the nearest column whose ground is higher than he is.
+  const p = G.p, cx = Math.floor((p.x + p.w / 2) / T);
+  let spot = null;
+  for (let k = 0; k <= 12 && !spot; k++) for (const tx of [cx + k, cx - k]) {
+    if (tx < 1 || tx >= W - 1 || (tx >= GATE_X0 && tx <= GATE_X1)) continue;
+    let ty = 0; while (ty < H && !solidAt(tx, ty)) ty++;
+    if (ty >= 3 && ty * T - p.h < p.y - 4) { spot = { x: tx * T + 3, y: ty * T - p.h }; break; }
+  }
+  Object.assign(p, spot || { x: G.checkpoint.x, y: G.checkpoint.y });
+  Object.assign(p, { vx: 0, vy: 0, kb: 0 });
+  G.cam.y = clamp(p.y + p.h / 2 - VH * 0.55, 0, H * T - VH);
+  togglePause(); toast('Whoosh! Back up to the surface', 2.5);
+};
 $('tCraft').addEventListener('pointerdown', (e) => { e.preventDefault(); mode === 'craft' ? closeCraft() : openCraft(); });
 $('muteBtn').onclick = () => { muted = !muted; $('muteBtn').textContent = muted ? '🔇' : '🔊'; if (muted && 'speechSynthesis' in window) speechSynthesis.cancel(); };
 
 // Input
-const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', ArrowDown: 'down', KeyS: 'down', KeyJ: 'use', KeyF: 'use', KeyK: 'use' };
+const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', Space: 'jump', ArrowDown: 'down', KeyS: 'down', KeyJ: 'use', KeyF: 'use', KeyK: 'use' };
 window.addEventListener('keydown', (e) => {
   if (mode === 'title' && (e.code === 'Enter')) { startGame(); return; }
   if (mode === 'intro' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { e.preventDefault(); beginPlay(); return; }
