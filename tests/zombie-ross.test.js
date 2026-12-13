@@ -9,6 +9,7 @@
  *   - nextObjective(st, flags) — the gold hint line that walks Jamie through the game
  *   - formatTime(sec)          — m:ss for the timer and win screen
  *   - aimVelocity(...)         — how Zombie Ross aims arrows and eggs
+ *   - damageAfterArmour / eatBeef — Jamie's armour and beef rules
  *
  * Why these matter: if a pickaxe tier is wrong the game can't be finished (iron and the
  * firewall need a stone pickaxe), and a crafting bug can eat resources or give tools free.
@@ -35,6 +36,8 @@ const TILE_DEF = [
 ];
 const PICK_SPEED = [1, 2.2, 3.5, 5];
 const SWORD_DAMAGE = [1, 3, 4, 6];
+const ARMOUR_NAMES = ['None', 'Leather', 'Stone', 'Iron'];
+const BEEF_HEAL = 5;
 const TIER_NAMES = ['bare-hand', 'Wooden', 'Stone', 'Iron'];
 
 const RECIPES = [
@@ -46,6 +49,9 @@ const RECIPES = [
   { id: 'arrows', name: 'Arrows ×8',      icon: '➶',  desc: 'You can craft these again',     cost: { wood: 1, coal: 1 },  give: { arrows: 8 } },
   { id: 'isword', name: 'Iron Sword',     icon: '⚔️', desc: '6 damage, the best there is',   cost: { wood: 1, iron: 2 },  give: { sword: 3 } },
   { id: 'ipick',  name: 'Iron Pickaxe',   icon: '⛏️', desc: 'Super-fast digging',            cost: { wood: 2, iron: 3 },  give: { pick: 3 } },
+  { id: 'larmour', name: 'Leather Armour', icon: '🦺', desc: 'Blocks 1 damage from every hit', cost: { leather: 4 },      give: { armour: 1 } },
+  { id: 'sarmour', name: 'Stone Armour',   icon: '🛡️', desc: 'Blocks 2 damage from every hit', cost: { stone: 6 },        give: { armour: 2 } },
+  { id: 'iarmour', name: 'Iron Armour',    icon: '🛡️', desc: 'Blocks 3 damage from every hit', cost: { iron: 4 },         give: { armour: 3 } },
 ];
 
 // Seconds to break a tile with a pickaxe of this tier; Infinity if it can't be broken.
@@ -57,7 +63,7 @@ function mineTime(id, pickTier) {
 
 function canCraft(recipe, st) {
   const g = recipe.give;
-  if ((g.pick && st.pick >= g.pick) || (g.sword && st.sword >= g.sword) || (g.bow && st.bow)) {
+  if ((g.pick && st.pick >= g.pick) || (g.sword && st.sword >= g.sword) || (g.bow && st.bow) || (g.armour && st.armour >= g.armour)) {
     return { ok: false, reason: 'owned' };
   }
   for (const k in recipe.cost) {
@@ -75,8 +81,20 @@ function craft(recipe, st) {
   if (g.pick) next.pick = g.pick;
   if (g.sword) next.sword = g.sword;
   if (g.bow) next.bow = true;
+  if (g.armour) next.armour = g.armour;
   if (g.arrows) next.arrows = (next.arrows || 0) + g.arrows;
   return next;
+}
+
+// Armour blocks 1 (leather), 2 (stone) or 3 (iron) damage, but every hit still does at least 1.
+function damageAfterArmour(dmg, armour) {
+  return Math.max(1, dmg - (armour || 0));
+}
+
+// Eating beef: returns the new health, or null if there's no beef or health is already full.
+function eatBeef(hp, max, beef) {
+  if (beef <= 0 || hp >= max) return null;
+  return Math.min(max, hp + BEEF_HEAL);
 }
 
 function swordDamage(tier) {
@@ -132,7 +150,7 @@ function aimVelocity(dx, dy, speed, g) {
 
 // ─── Tests ──────────────────────────────────────────────────────────────────
 
-const fresh = () => ({ wood: 0, stone: 0, coal: 0, iron: 0, dirt: 0, arrows: 0, sword: 0, pick: 0, bow: false });
+const fresh = () => ({ wood: 0, stone: 0, coal: 0, iron: 0, dirt: 0, arrows: 0, leather: 0, beef: 0, sword: 0, pick: 0, bow: false, armour: 0 });
 const R = (id) => RECIPES.find(r => r.id === id);
 
 describe('Zombie Ross — mineTime', () => {
@@ -259,5 +277,42 @@ describe('Zombie Ross — objectives and timer', () => {
     expect(formatTime(0)).toBe('0:00');
     expect(formatTime(65.9)).toBe('1:05');
     expect(formatTime(600)).toBe('10:00');
+  });
+});
+
+describe('Zombie Ross — armour and beef', () => {
+  it('leather, stone and iron armour block 1, 2 and 3 damage', () => {
+    expect(damageAfterArmour(6, 0)).toBe(6);
+    expect(damageAfterArmour(6, 1)).toBe(5);
+    expect(damageAfterArmour(6, 2)).toBe(4);
+    expect(damageAfterArmour(6, 3)).toBe(3);
+  });
+  it('every hit still does at least 1 damage', () => {
+    expect(damageAfterArmour(3, 3)).toBe(1);
+    expect(damageAfterArmour(1, 2)).toBe(1);
+  });
+  it('armour recipes use leather, stone and iron', () => {
+    let st = fresh(); st.leather = 4;
+    st = craft(R('larmour'), st);
+    expect(st.armour).toBe(1); expect(st.leather).toBe(0);
+    st.stone = 6; st = craft(R('sarmour'), st);
+    expect(st.armour).toBe(2);
+    st.iron = 4; st = craft(R('iarmour'), st);
+    expect(st.armour).toBe(3);
+  });
+  it('cannot craft weaker armour than you are wearing', () => {
+    const st = fresh(); st.armour = 2; st.leather = 9; st.stone = 9;
+    expect(canCraft(R('larmour'), st).reason).toBe('owned');
+    expect(canCraft(R('sarmour'), st).reason).toBe('owned');
+    st.iron = 4;
+    expect(canCraft(R('iarmour'), st).ok).toBeTrue();
+  });
+  it('beef gives 5 health back, but not past full', () => {
+    expect(eatBeef(10, 20, 1)).toBe(15);
+    expect(eatBeef(18, 20, 1)).toBe(20);
+  });
+  it('no beef, or full health, means you cannot eat', () => {
+    expect(eatBeef(10, 20, 0)).toBe(null);
+    expect(eatBeef(20, 20, 3)).toBe(null);
   });
 });
