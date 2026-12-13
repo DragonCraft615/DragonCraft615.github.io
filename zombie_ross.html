@@ -93,7 +93,7 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
           <b>C</b><span>Crafting</span>
           <b>W + J</b><span>Mine upwards (dig your way out!)</span>
           <b>S + J</b><span>Mine (or place) below you</span>
-          <b>E</b><span>Eat beef (+5 health)</span>
+          <b>E</b><span>Eat: beef (+5 health) or wheat (+3 hunger)</span>
           <b>P</b><span>Pause</span>
         </div>
       </div>
@@ -150,7 +150,7 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
   </div>
 
   <div class="help">
-    <b>Tip:</b> hold the mouse (or J) on a block to mine it. W + J digs upwards. Hit cows for leather (armour) and beef (press E to eat). Really stuck? Press P → I'm stuck. Tap the hotbar or press 1–4 to switch item. On a touch screen, tap the world to use your item.
+    <b>Tip:</b> hold the mouse (or J) on a block to mine it. W + J digs upwards. Hit cows for leather (armour) and beef. Smash tall grass for seeds, beat skeletons for bones, craft wheat. Press E to eat. Keep your hunger full to heal. Really stuck? Press P → I'm stuck. Tap the hotbar or press 1–4 to switch item. On a touch screen, tap the world to use your item.
   </div>
 </div>
 
@@ -160,7 +160,7 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
 // ===== PURE LOGIC (copied verbatim into tests/zombie-ross.test.js) =====
 
 // Tile ids: 0 air, 1 grass, 2 dirt, 3 stone, 4 coal, 5 iron, 6 log, 7 leaves,
-// 8 bedrock, 9 firewall, 10 glitch. minTier = pickaxe needed (0 = bare hands, 99 = never).
+// 8 bedrock, 9 firewall, 10 glitch, 11 tall grass. minTier = pickaxe needed (0 = bare hands, 99 = never).
 const TILE_DEF = [
   { name: 'air',      solid: false, minTier: 99 },
   { name: 'grass',    solid: true,  hard: 0.5, minTier: 0, drop: 'dirt' },
@@ -173,11 +173,13 @@ const TILE_DEF = [
   { name: 'bedrock',  solid: true,  minTier: 99 },
   { name: 'firewall', solid: true,  hard: 3.0, minTier: 2, drop: null },
   { name: 'glitch',   solid: true,  minTier: 99 },
+  { name: 'tall grass', solid: false, hard: 0.1, minTier: 0, drop: 'seeds' },
 ];
 const PICK_SPEED = [1, 2.2, 3.5, 5];
 const SWORD_DAMAGE = [1, 3, 4, 6];
 const ARMOUR_NAMES = ['None', 'Leather', 'Stone', 'Iron'];
 const BEEF_HEAL = 5;
+const HUNGER_MAX = 10, BEEF_HUNGER = 2, WHEAT_HUNGER = 3, BLOCKS_PER_HUNGER = 10;
 const TIER_NAMES = ['bare-hand', 'Wooden', 'Stone', 'Iron'];
 
 const RECIPES = [
@@ -192,6 +194,7 @@ const RECIPES = [
   { id: 'larmour', name: 'Leather Armour', icon: '🦺', desc: 'Blocks 1 damage from every hit', cost: { leather: 4 },      give: { armour: 1 } },
   { id: 'sarmour', name: 'Stone Armour',   icon: '🛡️', desc: 'Blocks 2 damage from every hit', cost: { stone: 6 },        give: { armour: 2 } },
   { id: 'iarmour', name: 'Iron Armour',    icon: '🛡️', desc: 'Blocks 3 damage from every hit', cost: { iron: 4 },         give: { armour: 3 } },
+  { id: 'wheat',   name: 'Wheat',          icon: '🌾', desc: 'Eat it (E) for +3 hunger',       cost: { bone: 1, seeds: 1 }, give: { wheat: 1 } },
 ];
 
 // Seconds to break a tile with a pickaxe of this tier; Infinity if it can't be broken.
@@ -222,6 +225,7 @@ function craft(recipe, st) {
   if (g.sword) next.sword = g.sword;
   if (g.bow) next.bow = true;
   if (g.armour) next.armour = g.armour;
+  if (g.wheat) next.wheat = (next.wheat || 0) + g.wheat;
   if (g.arrows) next.arrows = (next.arrows || 0) + g.arrows;
   return next;
 }
@@ -231,10 +235,25 @@ function damageAfterArmour(dmg, armour) {
   return Math.max(1, dmg - (armour || 0));
 }
 
-// Eating beef: returns the new health, or null if there's no beef or health is already full.
-function eatBeef(hp, max, beef) {
-  if (beef <= 0 || hp >= max) return null;
-  return Math.min(max, hp + BEEF_HEAL);
+// Which food E should eat: wheat when it all fits in the hunger bar, otherwise beef
+// if you're hurt or hungry, otherwise wheat if you're a bit hungry. null = nothing to eat.
+function chooseFood(hp, max, hunger, beef, wheat) {
+  if (wheat > 0 && hunger <= HUNGER_MAX - WHEAT_HUNGER) return 'wheat';
+  if (beef > 0 && (hp < max || hunger < HUNGER_MAX)) return 'beef';
+  if (wheat > 0 && hunger < HUNGER_MAX) return 'wheat';
+  return null;
+}
+
+// Beef: +5 health and +2 hunger. Wheat: +3 hunger.
+function eatFood(kind, hp, max, hunger) {
+  if (kind === 'beef') return { hp: Math.min(max, hp + BEEF_HEAL), hunger: Math.min(HUNGER_MAX, hunger + BEEF_HUNGER) };
+  return { hp, hunger: Math.min(HUNGER_MAX, hunger + WHEAT_HUNGER) };
+}
+
+// Every 10 blocks walked costs 1 hunger point. walked is in pixels; the leftover carries over.
+function hungerTick(hunger, walked, tile) {
+  const step = BLOCKS_PER_HUNGER * tile, lost = Math.floor(walked / step);
+  return { hunger: Math.max(0, hunger - lost), walked: walked - lost * step };
 }
 
 function swordDamage(tier) {
@@ -350,18 +369,22 @@ function makeTex(id, variant) {
       for (let y = 0; y < T; y += 4) { const o = (y / 4) % 2 ? 4 : 0; for (let x = o; x < T; x += 8) g.fillRect(x, y, 1, 4); }
       noise(['#ffb02e', '#ff7a1a', '#d94a2a'], 14); break;
     case 10: fill('#1a0f2e'); noise(['#22d3ee', '#e879f9', '#6d28d9', '#2b1a4a', '#2b1a4a'], 26); break;
+    case 11: for (let x = 1; x < T - 1; x += 2) {
+        const h = 5 + (r() * 8 | 0), lean = r() < 0.5 ? -1 : 1;
+        for (let y = 0; y < h; y++) px(x + (y > h * 0.6 ? lean : 0), T - 1 - y, y > h - 3 ? '#7bd462' : (r() < 0.5 ? '#4e9a3c' : '#5fb54a'));
+      } break;
   }
   return c;
 }
 function buildTextures() {
-  for (let id = 1; id <= 10; id++) TEX[id] = [makeTex(id, 0), makeTex(id, 1)];
+  for (let id = 1; id <= 11; id++) TEX[id] = [makeTex(id, 0), makeTex(id, 1)];
   for (const [k, id] of [['dirt', 2], ['stone', 3]]) {
     const c = document.createElement('canvas'); c.width = c.height = T;
     const g = c.getContext('2d'); g.drawImage(TEX[id][0], 0, 0);
     g.fillStyle = 'rgba(8,6,14,.62)'; g.fillRect(0, 0, T, T); BACK[k] = c;
   }
 }
-const TILE_COL = ['#000', '#5fb54a', '#8a5a35', '#8d8f96', '#26262c', '#d8925a', '#7a5230', '#3f8f35', '#3a3a40', '#ff7a1a', '#22d3ee'];
+const TILE_COL = ['#000', '#5fb54a', '#8a5a35', '#8d8f96', '#26262c', '#d8925a', '#7a5230', '#3f8f35', '#3a3a40', '#ff7a1a', '#22d3ee', '#5fb54a'];
 
 // ── World ─────────────────────────────────────────────────────────────────
 let world, surf, surf0, caveS0;
@@ -420,6 +443,8 @@ function genWorld() {
       for (let x = tx - half; x <= tx + half; x++) if (tileAt(x, y) === 0) setTile(x, y, 7);
     }
   }
+  // Tall grass on open grass blocks
+  for (let x = 2; x < GATE_X0 - 1; x++) if (tileAt(x, surf[x]) === 1 && tileAt(x, surf[x] - 1) === 0 && r() < 0.35) setTile(x, surf[x] - 1, 11);
   // Firewall: full-height wall, bedrock under it so you can't dig round it
   for (let x = GATE_X0; x <= GATE_X1; x++) for (let y = 0; y < H; y++) setTile(x, y, y < surf[x] ? 9 : 8);
   // Arena
@@ -439,6 +464,8 @@ const HEADS = {
     pal: { R: '#3b2a1f', Z: '#6fae55', z: '#4f8a3a', K: '#120a0a', r: '#ff3b3b', m: '#2a1414' } },
   ross: { map: ['.RRRRRRRR.', 'RRRRRRRRRR', 'RRPRRRRPRR', 'RPPPPPPPPR', 'PPPPPPPPPP', 'PwKPPPPwKP', 'PPPPPPPPPP', 'PPPPppPPPP', 'PPmPPPPmPP', '.PPmmmmPP.'],
     pal: { R: '#3b2a1f', P: '#e9b994', p: '#d49c78', K: '#1d140e', w: '#ffffff', m: '#9b4a3c' } },
+  skeleton: { map: ['.BBBBBBBB.', 'BBBBBBBBBB', 'BBBBBBBBBB', 'BBbBBBBbBB', 'BKKBBBBKKB', 'BKKBBBBKKB', 'BBBBKKBBBB', 'BBBBBBBBBB', 'BKBKBKBKBB', '.BBBBBBBB.'],
+    pal: { B: '#e8e4d8', b: '#bdb8a8', K: '#1a1a1a' } },
   zombie: { map: ['..zzzzzz..', '.ZZZZZZZZ.', 'ZZzZZZZZZZ', 'ZZZZZZzZZZ', 'ZZZZZZZZZZ', 'ZKKZZZZKKZ', 'ZKKZZZZKKZ', 'ZZZZzzZZZZ', 'ZZmmmmmmZZ', '.ZZZZZZZZ.'],
     pal: { Z: '#7a9a4a', z: '#5d7a35', K: '#14110a', m: '#2e2416' } },
 };
@@ -446,6 +473,7 @@ const LOOKS = {
   jamie:  { head: 'jamie', skin: '#f2c9a8', shirt: '#f4f1ea', legs: '#2c3e66', shoes: '#1e1e24', logo: true },
   rossZ:  { head: 'rossZ', skin: '#6fae55', shirt: '#e8e6df', legs: '#4a4d57', shoes: '#1e1e24', tie: '#c0392b', ragged: true, armsOut: true },
   ross:   { head: 'ross',  skin: '#e9b994', shirt: '#f4f4f0', legs: '#4a4d57', shoes: '#1e1e24', tie: '#c0392b' },
+  skeleton: { head: 'skeleton', skin: '#e8e4d8', shirt: '#2a2a30', legs: '#d6d1c2', shoes: '#bdb8a8', ribs: true },
   zombie: { head: 'zombie', skin: '#7a9a4a', shirt: '#7a5a3a', legs: '#3d3a46', shoes: '#22201e', ragged: true, armsOut: true },
 };
 const TOOL_MAPS = {
@@ -484,6 +512,7 @@ function drawPerson(c, x, y, lookName, o) {
   // torso
   c.fillStyle = col(L.shirt); c.fillRect(1, 10, 8, 10);
   if (L.ragged) { c.fillStyle = col(L.skin); c.fillRect(2, 18, 1, 2); c.fillRect(6, 19, 2, 1); c.fillRect(4, 14, 1, 1); }
+  if (L.ribs) { c.fillStyle = col('#e8e4d8'); c.fillRect(4, 10, 2, 10); for (const y of [11, 13, 15, 17]) c.fillRect(2, y, 6, 1); }
   if (L.tie) { c.fillStyle = col(L.tie); c.fillRect(4, 10, 2, 2); c.fillRect(4, 12, 2, 5); c.fillRect(4.5, 17, 1, 1); }
   if (L.logo) { c.fillStyle = col('#ff6b1a'); c.fillRect(3, 13, 3, 2); c.fillRect(6, 12, 1, 1); c.fillStyle = col('#f5a623'); c.fillRect(2, 14, 1, 1); }
   if (o.armour) {
@@ -515,6 +544,10 @@ function drawPerson(c, x, y, lookName, o) {
   c.restore();
 }
 
+function drawDrumstick(c, x, y, full) {
+  const map = ['...MMM.', '..MMMMM', '..MmMMM', '...MMM.', '..B....', '.BB....', 'B.B....'];
+  drawMap(c, map, full ? { M: '#b5651d', m: '#d98b3a', B: '#f4f1ea' } : { M: '#2e2218', m: '#2e2218', B: '#3a3430' }, x, y, false, false, 1.3);
+}
 const ARMOUR_COLS = [null, ['#8b5a2b', '#6b4226', '#a8744a'], ['#8d8f96', '#6b6d74', '#b4b6bd'], ['#dfe3ea', '#a9aeb8', '#ffffff']];
 function drawHeart(c, x, y, full, half) {
   const map = ['.RR.RR.', 'RRRRRRR', 'RRRRRRR', '.RRRRR.', '..RRR..', '...R...'];
@@ -579,11 +612,11 @@ function makeZombie(x, y, arena) {
 
 function newGame() {
   genWorld();
-  const st = { wood: 0, stone: 0, coal: 0, iron: 0, dirt: 0, arrows: 0, leather: 0, beef: 0, sword: 0, pick: 0, bow: false, armour: 0 };
+  const st = { wood: 0, stone: 0, coal: 0, iron: 0, dirt: 0, arrows: 0, leather: 0, beef: 0, seeds: 0, bone: 0, wheat: 0, sword: 0, pick: 0, bow: false, armour: 0 };
   const start = { x: 3 * T, y: surf[3] * T - 28 };
   G = {
     st, flags: { firewall: false, arena: false, bossDead: false },
-    p: { x: start.x, y: start.y, w: 10, h: 28, vx: 0, vy: 0, kb: 0, onGround: false, facing: 1, hp: 20, max: 20, invul: 0, swing: 0, walk: 0, cd: 0 },
+    p: { x: start.x, y: start.y, w: 10, h: 28, vx: 0, vy: 0, kb: 0, onGround: false, facing: 1, hp: 20, max: 20, hunger: HUNGER_MAX, walked: 0, regenT: 0, starveT: 0, invul: 0, swing: 0, walk: 0, cd: 0 },
     slot: 1, zombies: [], boss: null, proj: [], parts: [], floats: [], toast: null,
     mining: { tx: -1, ty: -1, prog: 0, time: 1 }, cam: { x: 0, y: Math.max(0, start.y - VH * 0.55) },
     checkpoint: start, time: 0, deaths: 0, kills: 0, mined: 0, msgCd: 0, shake: 0,
@@ -591,6 +624,8 @@ function newGame() {
   for (const x of [46, 62, 78, 140, 152, 166, 178, 186]) G.zombies.push(makeZombie(x * T, surf[x] * T - 28));
   for (const x of [108, 117]) G.zombies.push(makeZombie(x * T, (caveS0 + 6) * T - 28));
   G.cows = COW_SPOTS.map(x => makeCow(x));
+  G.skels = SKEL_SPOTS.slice(0, 5).map(x => makeSkel(x));
+  G.skelTimer = 25; G.grassTimer = 12;
   G.cowTimer = 0;
 }
 
@@ -633,7 +668,9 @@ function update(dt) {
   if (ax) p.facing = ax;
   if ((keys.jump || (keys.up && !keys.use)) && p.onGround) { p.vy = -JUMP_V; sfx('jump'); }
   p.vy = Math.min(p.vy + GRAV * dt, 700);
+  const oldX = p.x;
   move(p, dt);
+  updateHunger(dt, Math.abs(p.x - oldX));
   // Walk straight up one-block steps, so dug stairs are easy to climb.
   if (ax && p.hitWall && p.onGround) {
     const fx = ax > 0 ? Math.floor((p.x + p.w + 1) / T) : Math.floor((p.x - 1) / T), foot = Math.floor((p.y + p.h - 1) / T);
@@ -645,7 +682,7 @@ function update(dt) {
   if (G.toast) { G.toast.t -= dt; if (G.toast.t <= 0) G.toast = null; }
 
   handleUse(dt);
-  updateZombies(dt); updateCows(dt); updateBoss(dt); updateProj(dt);
+  updateZombies(dt); updateCows(dt); updateSkels(dt); regrowGrass(dt); updateBoss(dt); updateProj(dt);
   for (const q of G.parts) { q.vy += 400 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.t -= dt; }
   G.parts = G.parts.filter(q => q.t > 0);
   for (const f of G.floats) { f.y -= 18 * dt; f.t -= dt; }
@@ -698,7 +735,7 @@ function placeTarget() {
     if (Math.hypot(tx * T + 8 - pcx, ty * T + 8 - pcy) > REACH) return null;
   } else if (keys.down) { tx = Math.floor(pcx / T); ty = Math.ceil((p.y + p.h) / T); }
   else { tx = p.facing > 0 ? Math.floor((p.x + p.w + 3) / T) : Math.floor((p.x - 3) / T); ty = Math.floor((p.y + p.h - 3) / T); }
-  if (tx < 0 || tx >= W || ty < 0 || ty >= H || tileAt(tx, ty) !== 0) return null;
+  if (tx < 0 || tx >= W || ty < 0 || ty >= H || (tileAt(tx, ty) !== 0 && tileAt(tx, ty) !== 11)) return null;
   const box = { x: tx * T, y: ty * T, w: T, h: T };
   if (overlap(box, p) || G.zombies.some(z => overlap(box, z)) || (G.boss && overlap(box, G.boss))) return null;
   if (!(solidAt(tx - 1, ty) || solidAt(tx + 1, ty) || solidAt(tx, ty - 1) || solidAt(tx, ty + 1))) return null;
@@ -730,6 +767,9 @@ function handleUse(dt) {
     const box = { x: p.facing > 0 ? p.x + p.w - 2 : p.x - reach + 2, y: p.y - 6, w: reach, h: p.h + 10 };
     for (const z of G.zombies.slice()) if (overlap(box, z)) hurtZombie(z, dmg, p.facing);
     for (const cw of G.cows.slice()) if (overlap(box, cw)) hurtCow(cw, dmg);
+    for (const sk of G.skels.slice()) if (overlap(box, sk)) hurtSkel(sk, dmg, p.facing);
+    for (let ty = Math.floor(box.y / T); ty <= Math.floor((box.y + box.h) / T); ty++)
+      for (let tx = Math.floor(box.x / T); tx <= Math.floor((box.x + box.w) / T); tx++) if (tileAt(tx, ty) === 11) breakTile(tx, ty);
     if (G.boss && overlap(box, G.boss)) hurtBoss(dmg);
   } else if (G.slot === 2) {
     if (!G.st.bow) { hint('Craft a bow first (needs iron)'); return; }
@@ -761,13 +801,100 @@ function breakTile(tx, ty) {
     return;
   }
   const n = d.n || 1; G.st[d.drop] += n;
+  if (id === 11 && !G.seedTip) { G.seedTip = true; toast('Seeds! Craft them with a skeleton bone into wheat (C)', 4); }
   floatText(tx * T + 8, ty * T, `+${n} ${d.drop}`, '#fde68a');
+}
+
+// ── Hunger ────────────────────────────────────────────────────────────────
+function updateHunger(dt, moved) {
+  const p = G.p;
+  const h = hungerTick(p.hunger, p.walked + moved, T);
+  if (h.hunger < p.hunger && h.hunger <= 3 && h.hunger > 0) hint('You\'re hungry! Press E to eat wheat or beef');
+  p.hunger = h.hunger; p.walked = h.walked;
+  // Full hunger bar: get a heart back every 3 seconds.
+  if (p.hunger >= HUNGER_MAX && p.hp < p.max) {
+    p.regenT += dt;
+    if (p.regenT >= 3) { p.regenT = 0; p.hp = Math.min(p.max, p.hp + 2); floatText(p.x + 5, p.y - 4, '+♥', '#86efac'); }
+  } else p.regenT = 0;
+  // Empty hunger bar: lose half a heart every 4 seconds, but it never takes your last heart.
+  if (p.hunger <= 0 && p.hp > 2) {
+    p.starveT += dt;
+    if (p.starveT >= 4) { p.starveT = 0; p.hp -= 1; floatText(p.x + 5, p.y - 4, 'starving!', '#fca5a5'); hint('Starving! Eat something (E)'); }
+  } else p.starveT = 0;
+}
+
+// Top of the ground in a column (first solid block from the sky).
+function groundY(tx) {
+  let ty = 0; while (ty < H && !solidAt(tx, ty)) ty++;
+  return ty * T;
+}
+
+// ── Tall grass regrows ────────────────────────────────────────────────────
+function regrowGrass(dt) {
+  G.grassTimer -= dt;
+  if (G.grassTimer > 0) return;
+  G.grassTimer = 12;
+  let count = 0;
+  for (let i = 0; i < world.length; i++) if (world[i] === 11) count++;
+  if (count >= 45) return;
+  for (let k = 0; k < 4; k++) {
+    const tx = 2 + Math.floor(Math.random() * (GATE_X0 - 4)), ty = groundY(tx) / T;
+    if (tileAt(tx, ty) === 1 && tileAt(tx, ty - 1) === 0) setTile(tx, ty - 1, 11);
+  }
+}
+
+// ── Skeletons ─────────────────────────────────────────────────────────────
+const SKEL_SPOTS = [62, 90, 135, 160, 182, 76, 146, 172];
+function makeSkel(tx) {
+  return { x: tx * T + 3, y: groundY(tx) - 28, w: 10, h: 28, vx: 0, vy: 0, hp: 8, onGround: false, facing: -1, walk: 0, hurt: 0, kb: 0, cd: rand(1.5, 3), active: false };
+}
+function updateSkels(dt) {
+  const p = G.p, pcx = p.x + p.w / 2;
+  for (const sk of G.skels) {
+    const dx = pcx - (sk.x + sk.w / 2), dy = p.y - sk.y, ad = Math.abs(dx), dir = Math.sign(dx) || 1;
+    if (!sk.active && ad < 240 && Math.abs(dy) < 140) sk.active = true;
+    let mv = 0;
+    if (sk.active) { sk.facing = dir; if (ad < 90) mv = -dir; else if (ad > 170) mv = dir; }
+    sk.vx = mv * 30 + sk.kb; sk.kb *= 0.85; if (Math.abs(sk.kb) < 4) sk.kb = 0;
+    sk.vy = Math.min(sk.vy + GRAV * dt, 700);
+    move(sk, dt);
+    if (mv && sk.hitWall && sk.onGround) sk.vy = -320;
+    if (sk.vx) sk.walk += dt * 8;
+    sk.hurt = Math.max(0, sk.hurt - dt);
+    // One arrow every 3 seconds when Jamie is in range.
+    sk.cd -= dt;
+    if (sk.active && sk.cd <= 0 && ad < 260 && Math.abs(dy) < 120 && !G.flags.bossDead) {
+      sk.cd = 3;
+      const sx = sk.x + sk.w / 2 + dir * 6, sy = sk.y + 14;
+      const v = aimVelocity(pcx - sx, p.y + 12 - sy, 220, 250);
+      G.proj.push({ type: 'arrow', owner: 'b', x: sx, y: sy, vx: v.vx, vy: v.vy, g: 250, life: 4 });
+      sfx('bow');
+    }
+  }
+  G.skels = G.skels.filter(sk => sk.y < H * T);
+  G.skelTimer -= dt;
+  if (G.skelTimer <= 0 && !G.flags.arena) {
+    G.skelTimer = 25;
+    if (G.skels.length < 4) {
+      const far = SKEL_SPOTS.filter(x => Math.abs(x * T - p.x) > 18 * T);
+      if (far.length) G.skels.push(makeSkel(far[Math.floor(Math.random() * far.length)]));
+    }
+  }
+}
+function hurtSkel(sk, dmg, dir) {
+  sk.hp -= dmg; sk.hurt = 0.2; sk.kb = dir * 170; sk.vy = -160; sk.active = true; sfx('hit');
+  floatText(sk.x + 5, sk.y, '-' + dmg, '#fca5a5');
+  if (sk.hp > 0) return;
+  G.skels = G.skels.filter(q => q !== sk); G.kills++;
+  burst(sk.x + 5, sk.y + 14, ['#e8e4d8', '#bdb8a8', '#2a2a30'], 14);
+  G.st.bone += 1; floatText(sk.x + 5, sk.y - 8, '+1 bone', '#fde68a');
+  if (!G.boneTip) { G.boneTip = true; toast('A bone! Craft bone + seeds into wheat (C). Smash tall grass for seeds', 4); }
 }
 
 // ── Cows ──────────────────────────────────────────────────────────────────
 const COW_SPOTS = [18, 28, 36, 44, 55, 64, 72, 80, 138, 150, 162, 174];
 function makeCow(tx) {
-  return { x: tx * T, y: surf[tx] * T - 14, w: 20, h: 14, vx: 0, vy: 0, hp: 4, dir: Math.random() < 0.5 ? -1 : 1, t: rand(1, 3), walk: 0, hurt: 0, flee: 0, moo: rand(4, 12) };
+  return { x: tx * T, y: groundY(tx) - 14, w: 20, h: 14, vx: 0, vy: 0, hp: 4, dir: Math.random() < 0.5 ? -1 : 1, t: rand(1, 3), walk: 0, hurt: 0, flee: 0, moo: rand(4, 12) };
 }
 function updateCows(dt) {
   const p = G.p;
@@ -789,7 +916,7 @@ function updateCows(dt) {
   if (G.cowTimer <= 0 && !G.flags.arena) {
     G.cowTimer = 20;
     if (G.cows.length < 6) {
-      const far = COW_SPOTS.filter(x => Math.abs(x * T - p.x) > 16 * T && !solidAt(x, surf[x] - 1));
+      const far = COW_SPOTS.filter(x => Math.abs(x * T - p.x) > 16 * T);
       if (far.length) G.cows.push(makeCow(far[Math.floor(Math.random() * far.length)]));
     }
   }
@@ -806,10 +933,17 @@ function hurtCow(cw, dmg) {
 }
 function eat() {
   if (mode !== 'play') return;
-  const p = G.p, hp = eatBeef(p.hp, p.max, G.st.beef);
-  if (hp === null) { hint(G.st.beef <= 0 ? 'No beef! Cows give you beef' : 'Your health is already full'); return; }
-  const gained = hp - p.hp; p.hp = hp; G.st.beef--;
-  floatText(p.x + 5, p.y - 6, `🍖 +${gained} health`, '#86efac'); sfx('craft');
+  const p = G.p, kind = chooseFood(p.hp, p.max, p.hunger, G.st.beef, G.st.wheat);
+  if (!kind) {
+    hint(G.st.beef + G.st.wheat <= 0 ? 'No food! Cows give beef; craft wheat from bones + seeds' : 'You\'re already full!');
+    return;
+  }
+  const r = eatFood(kind, p.hp, p.max, p.hunger);
+  const parts = [];
+  if (r.hp > p.hp) parts.push(`+${r.hp - p.hp} health`);
+  if (r.hunger > p.hunger) parts.push(`+${r.hunger - p.hunger} hunger`);
+  p.hp = r.hp; p.hunger = r.hunger; G.st[kind]--;
+  floatText(p.x + 5, p.y - 6, `${kind === 'beef' ? '🍖' : '🌾'} ${parts.join(' ')}`, '#86efac'); sfx('craft');
 }
 function drawCow(c, cw) {
   const f = cw.dir || 1, fl = cw.hurt > 0, col = (v) => fl ? '#ff7b7b' : v;
@@ -874,7 +1008,7 @@ function respawn() {
   const p = G.p; G.deaths++;
   burst(p.x + 5, p.y + 14, ['#f4f1ea', '#c89a62', '#2c3e66'], 20);
   toast('Ouch! Respawning… you keep all your stuff', 3);
-  Object.assign(p, { x: G.checkpoint.x, y: G.checkpoint.y, vx: 0, vy: 0, kb: 0, hp: p.max, invul: 2 });
+  Object.assign(p, { x: G.checkpoint.x, y: G.checkpoint.y, vx: 0, vy: 0, kb: 0, hp: p.max, hunger: HUNGER_MAX, walked: 0, invul: 2 });
   G.cam.x = clamp(p.x - VW / 2, 0, W * T - VW);
   if (G.flags.arena && G.boss) {
     G.zombies = G.zombies.filter(z => !z.arena); G.proj = [];
@@ -996,6 +1130,8 @@ function updateProj(dt) {
       if (z) { hurtZombie(z, 4, Math.sign(pr.vx) || 1); pr.life = 0; continue; }
       const cw = G.cows.find(cw => overlap(box, cw));
       if (cw) { hurtCow(cw, 4); pr.life = 0; continue; }
+      const sk = G.skels.find(sk => overlap(box, sk));
+      if (sk) { hurtSkel(sk, 4, Math.sign(pr.vx) || 1); pr.life = 0; continue; }
       if (G.boss && G.boss.state === 'fight' && overlap(box, G.boss)) { hurtBoss(4); pr.life = 0; }
     } else if (overlap(box, p)) {
       pr.life = 0;
@@ -1043,7 +1179,7 @@ function renderWorld() {
   const flick = (frameN >> 4) & 1;
   for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
     const id = world[ty * W + tx];
-    if (id === 0 || id === 6 || id === 7) {
+    if (id === 0 || id === 6 || id === 7 || id === 11) {
       if (ty > surf0[tx] && tx < GATE_X0) c.drawImage(ty - surf0[tx] <= 3 ? BACK.dirt : BACK.stone, tx * T, ty * T);
       if (id === 0) continue;
     }
@@ -1070,6 +1206,7 @@ function renderWorld() {
   drawSign(c, (GATE_X0 - 3) * T, surf[GATE_X0 - 3] * T, 'FIREWALL ahead!');
   // entities
   for (const cw of G.cows) drawCow(c, cw);
+  for (const sk of G.skels) drawPerson(c, sk.x, sk.y, 'skeleton', { facing: sk.facing, walk: sk.walk, flash: sk.hurt > 0, tool: 'bow', tier: 0 });
   for (const z of G.zombies) drawPerson(c, z.x, z.y, 'zombie', { facing: z.facing, walk: z.walk, flash: z.hurt > 0 });
   const b = G.boss;
   if (b) {
@@ -1120,6 +1257,9 @@ function drawHUD() {
   // hearts
   c.fillStyle = 'rgba(10,10,20,.55)'; c.fillRect(4, 4, 102, 16);
   for (let i = 0; i < 10; i++) drawHeart(c, 7 + i * 10, 8, p.hp >= 2 * i + 2, p.hp === 2 * i + 1);
+  c.fillStyle = 'rgba(10,10,20,.55)'; c.fillRect(4, 21, 102, 14);
+  const low = p.hunger <= 3 && (frameN >> 4) % 2;
+  for (let i = 0; i < 10; i++) drawDrumstick(c, 7 + i * 10, 23 + (low ? (i % 2) : 0), p.hunger >= i + 1);
   if (G.st.armour) {
     const [base, dark] = ARMOUR_COLS[G.st.armour];
     c.fillStyle = 'rgba(10,10,20,.55)'; c.fillRect(108, 4, 40, 16);
@@ -1128,14 +1268,17 @@ function drawHUD() {
     c.fillText('-' + G.st.armour, 125, 12.5);
   }
   // inventory
-  const inv = [['wood', TEX[6][0]], ['stone', TEX[3][0]], ['coal', TEX[4][0]], ['iron', TEX[5][0]], ['dirt', TEX[2][0]], ['leather', 'leather'], ['beef', 'beef'], ['arrows', null]];
-  const ix = VW - 6 - inv.length * 28;
-  c.fillStyle = 'rgba(10,10,20,.55)'; c.fillRect(ix - 3, 4, inv.length * 28 + 5, 16);
+  const inv = [['wood', TEX[6][0]], ['stone', TEX[3][0]], ['coal', TEX[4][0]], ['iron', TEX[5][0]], ['dirt', TEX[2][0]], ['leather', 'leather'], ['beef', 'beef'], ['seeds', 'seeds'], ['bone', 'bone'], ['wheat', 'wheat'], ['arrows', null]];
+  const ix = VW - 6 - inv.length * 26;
+  c.fillStyle = 'rgba(10,10,20,.55)'; c.fillRect(ix - 3, 4, inv.length * 26 + 5, 16);
   c.font = 'bold 7px ui-monospace, Menlo, monospace'; c.textAlign = 'left'; c.textBaseline = 'middle';
   inv.forEach(([k, tex], i) => {
-    const x = ix + i * 28;
+    const x = ix + i * 26;
     if (tex === 'leather') { c.fillStyle = '#8b5a2b'; c.fillRect(x, 8, 10, 8); c.fillStyle = '#a8744a'; c.fillRect(x + 2, 9, 3, 2); c.fillStyle = '#6b4226'; c.fillRect(x, 15, 10, 1); }
     else if (tex === 'beef') { c.fillStyle = '#c0392b'; c.fillRect(x + 1, 8, 8, 8); c.fillStyle = '#f4c2c2'; c.fillRect(x + 3, 10, 4, 2); c.fillStyle = '#f4f1ea'; c.fillRect(x + 7, 13, 3, 2); }
+    else if (tex === 'seeds') { c.fillStyle = '#7bd462'; c.fillRect(x + 1, 10, 2, 2); c.fillRect(x + 5, 8, 2, 2); c.fillRect(x + 4, 13, 2, 2); c.fillStyle = '#c9a227'; c.fillRect(x + 8, 11, 2, 2); }
+    else if (tex === 'bone') { c.fillStyle = '#e8e4d8'; c.fillRect(x + 2, 11, 6, 2); c.fillRect(x, 9, 3, 2); c.fillRect(x, 13, 3, 2); c.fillRect(x + 7, 9, 3, 2); c.fillRect(x + 7, 13, 3, 2); }
+    else if (tex === 'wheat') { c.fillStyle = '#8a6a1e'; c.fillRect(x + 4, 8, 1, 9); c.fillStyle = '#e2b53a'; for (const yy of [8, 10, 12]) { c.fillRect(x + 2, yy, 2, 2); c.fillRect(x + 5, yy + 1, 2, 2); } }
     else if (tex) c.drawImage(tex, x, 7, 10, 10);
     else { c.strokeStyle = '#d6b98a'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x + 1, 16); c.lineTo(x + 9, 8); c.stroke(); c.fillStyle = '#e8e8ee'; c.fillRect(x + 8, 7, 2, 2); }
     c.fillStyle = G.st[k] > 0 ? '#f0ede6' : '#6b6478'; c.fillText(String(G.st[k]), x + 12, 12.5);
@@ -1373,12 +1516,12 @@ function togglePause() {
 function clearInput() { for (const k in keys) keys[k] = false; pointer.down = false; for (const b of document.querySelectorAll('.touch button')) b.classList.remove('on'); }
 
 // Crafting
-const LABEL = { wood: '🪵 wood', stone: '🪨 stone', coal: '⚫ coal', iron: '🟠 iron', leather: '🟫 leather' };
+const LABEL = { wood: '🪵 wood', stone: '🪨 stone', coal: '⚫ coal', iron: '🟠 iron', leather: '🟫 leather', bone: '🦴 bone', seeds: '🌱 seeds' };
 function openCraft() { if (mode !== 'play') return; mode = 'craft'; clearInput(); renderCraft(); showOverlay('craftOv'); }
 function closeCraft() { if (mode !== 'craft') return; mode = 'play'; showOverlay(null); }
 function renderCraft() {
   const s = G.st;
-  $('haveLine').textContent = `You have: 🪵 ${s.wood} · 🪨 ${s.stone} · ⚫ ${s.coal} · 🟠 ${s.iron} · 🟫 ${s.leather} · 🍖 ${s.beef} · ➶ ${s.arrows}`;
+  $('haveLine').textContent = `You have: 🪵 ${s.wood} · 🪨 ${s.stone} · ⚫ ${s.coal} · 🟠 ${s.iron} · 🟫 ${s.leather} · 🍖 ${s.beef} · 🌱 ${s.seeds} · 🦴 ${s.bone} · 🌾 ${s.wheat} · ➶ ${s.arrows}`;
   $('recipeList').innerHTML = RECIPES.map((r, i) => {
     const cc = canCraft(r, s);
     const cost = Object.entries(r.cost).map(([k, n]) => `<span class="${(s[k] || 0) >= n ? 'ok' : 'no'}">${n} ${LABEL[k]}</span>`).join(' + ');
