@@ -9,7 +9,8 @@
  *   - nextObjective(st, flags) — the gold hint line that walks Jamie through the game
  *   - formatTime(sec)          — m:ss for the timer and win screen
  *   - aimVelocity(...)         — how Zombie Ross aims arrows and eggs
- *   - damageAfterArmour / eatBeef — Jamie's armour and beef rules
+ *   - damageAfterArmour         — Jamie's armour rule
+ *   - chooseFood / eatFood / hungerTick — the hunger bar, beef and wheat
  *
  * Why these matter: if a pickaxe tier is wrong the game can't be finished (iron and the
  * firewall need a stone pickaxe), and a crafting bug can eat resources or give tools free.
@@ -20,7 +21,7 @@
 // ===== PURE LOGIC (copied verbatim into tests/zombie-ross.test.js) =====
 
 // Tile ids: 0 air, 1 grass, 2 dirt, 3 stone, 4 coal, 5 iron, 6 log, 7 leaves,
-// 8 bedrock, 9 firewall, 10 glitch. minTier = pickaxe needed (0 = bare hands, 99 = never).
+// 8 bedrock, 9 firewall, 10 glitch, 11 tall grass. minTier = pickaxe needed (0 = bare hands, 99 = never).
 const TILE_DEF = [
   { name: 'air',      solid: false, minTier: 99 },
   { name: 'grass',    solid: true,  hard: 0.5, minTier: 0, drop: 'dirt' },
@@ -33,11 +34,13 @@ const TILE_DEF = [
   { name: 'bedrock',  solid: true,  minTier: 99 },
   { name: 'firewall', solid: true,  hard: 3.0, minTier: 2, drop: null },
   { name: 'glitch',   solid: true,  minTier: 99 },
+  { name: 'tall grass', solid: false, hard: 0.1, minTier: 0, drop: 'seeds' },
 ];
 const PICK_SPEED = [1, 2.2, 3.5, 5];
 const SWORD_DAMAGE = [1, 3, 4, 6];
 const ARMOUR_NAMES = ['None', 'Leather', 'Stone', 'Iron'];
 const BEEF_HEAL = 5;
+const HUNGER_MAX = 10, BEEF_HUNGER = 2, WHEAT_HUNGER = 3, BLOCKS_PER_HUNGER = 10;
 const TIER_NAMES = ['bare-hand', 'Wooden', 'Stone', 'Iron'];
 
 const RECIPES = [
@@ -52,6 +55,7 @@ const RECIPES = [
   { id: 'larmour', name: 'Leather Armour', icon: '🦺', desc: 'Blocks 1 damage from every hit', cost: { leather: 4 },      give: { armour: 1 } },
   { id: 'sarmour', name: 'Stone Armour',   icon: '🛡️', desc: 'Blocks 2 damage from every hit', cost: { stone: 6 },        give: { armour: 2 } },
   { id: 'iarmour', name: 'Iron Armour',    icon: '🛡️', desc: 'Blocks 3 damage from every hit', cost: { iron: 4 },         give: { armour: 3 } },
+  { id: 'wheat',   name: 'Wheat',          icon: '🌾', desc: 'Eat it (E) for +3 hunger',       cost: { bone: 1, seeds: 1 }, give: { wheat: 1 } },
 ];
 
 // Seconds to break a tile with a pickaxe of this tier; Infinity if it can't be broken.
@@ -82,6 +86,7 @@ function craft(recipe, st) {
   if (g.sword) next.sword = g.sword;
   if (g.bow) next.bow = true;
   if (g.armour) next.armour = g.armour;
+  if (g.wheat) next.wheat = (next.wheat || 0) + g.wheat;
   if (g.arrows) next.arrows = (next.arrows || 0) + g.arrows;
   return next;
 }
@@ -91,10 +96,25 @@ function damageAfterArmour(dmg, armour) {
   return Math.max(1, dmg - (armour || 0));
 }
 
-// Eating beef: returns the new health, or null if there's no beef or health is already full.
-function eatBeef(hp, max, beef) {
-  if (beef <= 0 || hp >= max) return null;
-  return Math.min(max, hp + BEEF_HEAL);
+// Which food E should eat: wheat when it all fits in the hunger bar, otherwise beef
+// if you're hurt or hungry, otherwise wheat if you're a bit hungry. null = nothing to eat.
+function chooseFood(hp, max, hunger, beef, wheat) {
+  if (wheat > 0 && hunger <= HUNGER_MAX - WHEAT_HUNGER) return 'wheat';
+  if (beef > 0 && (hp < max || hunger < HUNGER_MAX)) return 'beef';
+  if (wheat > 0 && hunger < HUNGER_MAX) return 'wheat';
+  return null;
+}
+
+// Beef: +5 health and +2 hunger. Wheat: +3 hunger.
+function eatFood(kind, hp, max, hunger) {
+  if (kind === 'beef') return { hp: Math.min(max, hp + BEEF_HEAL), hunger: Math.min(HUNGER_MAX, hunger + BEEF_HUNGER) };
+  return { hp, hunger: Math.min(HUNGER_MAX, hunger + WHEAT_HUNGER) };
+}
+
+// Every 10 blocks walked costs 1 hunger point. walked is in pixels; the leftover carries over.
+function hungerTick(hunger, walked, tile) {
+  const step = BLOCKS_PER_HUNGER * tile, lost = Math.floor(walked / step);
+  return { hunger: Math.max(0, hunger - lost), walked: walked - lost * step };
 }
 
 function swordDamage(tier) {
@@ -150,7 +170,7 @@ function aimVelocity(dx, dy, speed, g) {
 
 // ─── Tests ──────────────────────────────────────────────────────────────────
 
-const fresh = () => ({ wood: 0, stone: 0, coal: 0, iron: 0, dirt: 0, arrows: 0, leather: 0, beef: 0, sword: 0, pick: 0, bow: false, armour: 0 });
+const fresh = () => ({ wood: 0, stone: 0, coal: 0, iron: 0, dirt: 0, arrows: 0, leather: 0, beef: 0, seeds: 0, bone: 0, wheat: 0, sword: 0, pick: 0, bow: false, armour: 0 });
 const R = (id) => RECIPES.find(r => r.id === id);
 
 describe('Zombie Ross — mineTime', () => {
@@ -280,7 +300,7 @@ describe('Zombie Ross — objectives and timer', () => {
   });
 });
 
-describe('Zombie Ross — armour and beef', () => {
+describe('Zombie Ross — armour', () => {
   it('leather, stone and iron armour block 1, 2 and 3 damage', () => {
     expect(damageAfterArmour(6, 0)).toBe(6);
     expect(damageAfterArmour(6, 1)).toBe(5);
@@ -307,12 +327,40 @@ describe('Zombie Ross — armour and beef', () => {
     st.iron = 4;
     expect(canCraft(R('iarmour'), st).ok).toBeTrue();
   });
-  it('beef gives 5 health back, but not past full', () => {
-    expect(eatBeef(10, 20, 1)).toBe(15);
-    expect(eatBeef(18, 20, 1)).toBe(20);
+});
+
+describe('Zombie Ross — hunger, wheat and food', () => {
+  it('every 10 blocks walked costs 1 hunger point', () => {
+    expect(hungerTick(10, 159, 16)).toEqual({ hunger: 10, walked: 159 });
+    expect(hungerTick(10, 160, 16)).toEqual({ hunger: 9, walked: 0 });
+    expect(hungerTick(10, 330, 16)).toEqual({ hunger: 8, walked: 10 });
   });
-  it('no beef, or full health, means you cannot eat', () => {
-    expect(eatBeef(10, 20, 0)).toBe(null);
-    expect(eatBeef(20, 20, 3)).toBe(null);
+  it('hunger never goes below 0', () => {
+    expect(hungerTick(1, 800, 16).hunger).toBe(0);
+  });
+  it('bone + seeds craft into wheat, again and again', () => {
+    let st = fresh(); st.bone = 2; st.seeds = 3;
+    st = craft(R('wheat'), st); st = craft(R('wheat'), st);
+    expect(st.wheat).toBe(2); expect(st.bone).toBe(0); expect(st.seeds).toBe(1);
+    expect(craft(R('wheat'), st)).toBe(null);
+  });
+  it('wheat gives 3 hunger, capped at 10', () => {
+    expect(eatFood('wheat', 12, 20, 5)).toEqual({ hp: 12, hunger: 8 });
+    expect(eatFood('wheat', 12, 20, 9)).toEqual({ hp: 12, hunger: 10 });
+  });
+  it('beef gives 5 health and 2 hunger, capped', () => {
+    expect(eatFood('beef', 10, 20, 4)).toEqual({ hp: 15, hunger: 6 });
+    expect(eatFood('beef', 18, 20, 10)).toEqual({ hp: 20, hunger: 10 });
+  });
+  it('E picks wheat when hungry, beef when hurt, nothing when full', () => {
+    expect(chooseFood(20, 20, 5, 1, 1)).toBe('wheat');
+    expect(chooseFood(10, 20, 10, 1, 1)).toBe('beef');
+    expect(chooseFood(20, 20, 9, 0, 1)).toBe('wheat');
+    expect(chooseFood(20, 20, 10, 3, 3)).toBe(null);
+    expect(chooseFood(10, 20, 5, 0, 0)).toBe(null);
+  });
+  it('tall grass breaks instantly by hand and drops seeds', () => {
+    expect(mineTime(11, 0) < 0.2).toBeTrue();
+    expect(TILE_DEF[11].drop).toBe('seeds');
   });
 });
