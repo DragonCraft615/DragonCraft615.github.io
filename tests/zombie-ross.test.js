@@ -1,0 +1,263 @@
+/**
+ * Tests for zombie_ross.html pure logic functions.
+ *
+ * Functions under test (copied verbatim from the source file):
+ *   - mineTime(id, pickTier)   — seconds to break a tile, Infinity if the pickaxe is too weak
+ *   - canCraft / craft         — recipe checks and the new inventory after crafting
+ *   - swordDamage(tier)        — damage per swing
+ *   - bossPhase(hp, max)       — Zombie Ross gets angrier at half and quarter health
+ *   - nextObjective(st, flags) — the gold hint line that walks Jamie through the game
+ *   - formatTime(sec)          — m:ss for the timer and win screen
+ *   - aimVelocity(...)         — how Zombie Ross aims arrows and eggs
+ *
+ * Why these matter: if a pickaxe tier is wrong the game can't be finished (iron and the
+ * firewall need a stone pickaxe), and a crafting bug can eat resources or give tools free.
+ */
+
+// ─── Source functions (verbatim from zombie_ross.html) ──────────────────────
+
+// ===== PURE LOGIC (copied verbatim into tests/zombie-ross.test.js) =====
+
+// Tile ids: 0 air, 1 grass, 2 dirt, 3 stone, 4 coal, 5 iron, 6 log, 7 leaves,
+// 8 bedrock, 9 firewall, 10 glitch. minTier = pickaxe needed (0 = bare hands, 99 = never).
+const TILE_DEF = [
+  { name: 'air',      solid: false, minTier: 99 },
+  { name: 'grass',    solid: true,  hard: 0.5, minTier: 0, drop: 'dirt' },
+  { name: 'dirt',     solid: true,  hard: 0.5, minTier: 0, drop: 'dirt' },
+  { name: 'stone',    solid: true,  hard: 1.6, minTier: 1, drop: 'stone' },
+  { name: 'coal',     solid: true,  hard: 2.0, minTier: 1, drop: 'coal' },
+  { name: 'iron',     solid: true,  hard: 2.4, minTier: 2, drop: 'iron' },
+  { name: 'log',      solid: false, hard: 1.2, minTier: 0, drop: 'wood', n: 2 },
+  { name: 'leaves',   solid: false, hard: 0.2, minTier: 0, drop: 'apple', chance: 0.25 },
+  { name: 'bedrock',  solid: true,  minTier: 99 },
+  { name: 'firewall', solid: true,  hard: 3.0, minTier: 2, drop: null },
+  { name: 'glitch',   solid: true,  minTier: 99 },
+];
+const PICK_SPEED = [1, 2.2, 3.5, 5];
+const SWORD_DAMAGE = [1, 3, 4, 6];
+const TIER_NAMES = ['bare-hand', 'Wooden', 'Stone', 'Iron'];
+
+const RECIPES = [
+  { id: 'wpick',  name: 'Wooden Pickaxe', icon: '⛏️', desc: 'Mines stone and coal',          cost: { wood: 3 },           give: { pick: 1 } },
+  { id: 'wsword', name: 'Wooden Sword',   icon: '🗡️', desc: '3 damage',                       cost: { wood: 2 },           give: { sword: 1 } },
+  { id: 'spick',  name: 'Stone Pickaxe',  icon: '⛏️', desc: 'Mines iron and FIREWALLS',      cost: { wood: 2, stone: 3 }, give: { pick: 2 } },
+  { id: 'ssword', name: 'Stone Sword',    icon: '🗡️', desc: '4 damage',                       cost: { wood: 1, stone: 2 }, give: { sword: 2 } },
+  { id: 'bow',    name: 'Bow',            icon: '🏹', desc: 'Shoot from a safe distance',    cost: { wood: 3, iron: 1 },  give: { bow: true } },
+  { id: 'arrows', name: 'Arrows ×8',      icon: '➶',  desc: 'You can craft these again',     cost: { wood: 1, coal: 1 },  give: { arrows: 8 } },
+  { id: 'isword', name: 'Iron Sword',     icon: '⚔️', desc: '6 damage, the best there is',   cost: { wood: 1, iron: 2 },  give: { sword: 3 } },
+  { id: 'ipick',  name: 'Iron Pickaxe',   icon: '⛏️', desc: 'Super-fast digging',            cost: { wood: 2, iron: 3 },  give: { pick: 3 } },
+];
+
+// Seconds to break a tile with a pickaxe of this tier; Infinity if it can't be broken.
+function mineTime(id, pickTier) {
+  const d = TILE_DEF[id];
+  if (!d || id === 0 || d.minTier > pickTier) return Infinity;
+  return d.hard / PICK_SPEED[pickTier];
+}
+
+function canCraft(recipe, st) {
+  const g = recipe.give;
+  if ((g.pick && st.pick >= g.pick) || (g.sword && st.sword >= g.sword) || (g.bow && st.bow)) {
+    return { ok: false, reason: 'owned' };
+  }
+  for (const k in recipe.cost) {
+    if ((st[k] || 0) < recipe.cost[k]) return { ok: false, reason: 'missing' };
+  }
+  return { ok: true, reason: '' };
+}
+
+// Returns a NEW state with the recipe crafted, or null if it can't be.
+function craft(recipe, st) {
+  if (!canCraft(recipe, st).ok) return null;
+  const next = Object.assign({}, st);
+  for (const k in recipe.cost) next[k] -= recipe.cost[k];
+  const g = recipe.give;
+  if (g.pick) next.pick = g.pick;
+  if (g.sword) next.sword = g.sword;
+  if (g.bow) next.bow = true;
+  if (g.arrows) next.arrows = (next.arrows || 0) + g.arrows;
+  return next;
+}
+
+function swordDamage(tier) {
+  return SWORD_DAMAGE[Math.max(0, Math.min(3, tier))];
+}
+
+// 1 = normal, 2 = angry (half health), 3 = furious (quarter health).
+function bossPhase(hp, max) {
+  const f = hp / max;
+  return f > 0.5 ? 1 : f > 0.25 ? 2 : 3;
+}
+
+function nextObjective(st, flags) {
+  if (flags.bossDead) return 'You did it!';
+  if (flags.arena) return 'Defeat Zombie Ross!';
+  if (st.pick < 1) return st.wood < 3 ? `Hold ⛏ on a tree trunk to get wood (${st.wood}/3)` : 'Press C and craft a Wooden Pickaxe';
+  if (st.sword < 1) return st.wood < 2 ? 'Get more wood from trees' : 'Press C and craft a Wooden Sword';
+  if (st.pick < 2) {
+    if (st.stone < 3) return `Dig down and mine stone (${st.stone}/3)`;
+    return st.wood < 2 ? 'Get more wood from trees' : 'Craft a Stone Pickaxe (C)';
+  }
+  if (st.sword < 2) {
+    if (st.stone < 2) return `Mine more stone (${st.stone}/2)`;
+    return st.wood < 1 ? 'Get more wood from trees' : 'Craft a Stone Sword (C)';
+  }
+  if (!st.bow) {
+    if (st.iron < 1) return 'Find iron ore (orange spots), try the cave';
+    return st.wood < 3 ? 'Get more wood from trees' : 'Craft a Bow (C)';
+  }
+  if (st.arrows < 1) {
+    if (st.coal < 1) return 'Mine coal (black spots) to make arrows';
+    return st.wood < 1 ? 'Get more wood from trees' : 'Craft Arrows (C)';
+  }
+  if (!flags.firewall) return 'Head east → and smash the FIREWALL';
+  return 'Go east and find Zombie Ross…';
+}
+
+function formatTime(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+// Launch velocity so a projectile under gravity g lands dx,dy away (screen y points down).
+function aimVelocity(dx, dy, speed, g) {
+  const t = Math.max(0.3, Math.abs(dx) / speed);
+  const vx = dx / t;
+  let vy = (dy - 0.5 * g * t * t) / t;
+  vy = Math.max(-600, Math.min(300, vy));
+  return { vx, vy };
+}
+
+// ===== END PURE LOGIC =====
+
+// ─── Tests ──────────────────────────────────────────────────────────────────
+
+const fresh = () => ({ wood: 0, stone: 0, coal: 0, iron: 0, dirt: 0, arrows: 0, sword: 0, pick: 0, bow: false });
+const R = (id) => RECIPES.find(r => r.id === id);
+
+describe('Zombie Ross — mineTime', () => {
+  it('bare hands can mine wood and dirt', () => {
+    expect(mineTime(6, 0)).toBe(1.2);
+    expect(mineTime(2, 0)).toBe(0.5);
+  });
+  it('stone needs a wooden pickaxe', () => {
+    expect(mineTime(3, 0)).toBe(Infinity);
+    expect(mineTime(3, 1)).toBe(1.6 / 2.2);
+  });
+  it('iron and the firewall need a stone pickaxe', () => {
+    expect(mineTime(5, 1)).toBe(Infinity);
+    expect(mineTime(9, 1)).toBe(Infinity);
+    expect(mineTime(5, 2)).toBe(2.4 / 3.5);
+    expect(mineTime(9, 2)).toBe(3.0 / 3.5);
+  });
+  it('air, bedrock and glitch blocks can never be mined', () => {
+    expect(mineTime(0, 3)).toBe(Infinity);
+    expect(mineTime(8, 3)).toBe(Infinity);
+    expect(mineTime(10, 3)).toBe(Infinity);
+  });
+  it('better pickaxes dig faster', () => {
+    expect(mineTime(3, 3) < mineTime(3, 2)).toBeTrue();
+    expect(mineTime(3, 2) < mineTime(3, 1)).toBeTrue();
+  });
+});
+
+describe('Zombie Ross — crafting', () => {
+  it('needs enough materials', () => {
+    const st = fresh(); st.wood = 2;
+    expect(canCraft(R('wpick'), st)).toEqual({ ok: false, reason: 'missing' });
+    st.wood = 3;
+    expect(canCraft(R('wpick'), st)).toEqual({ ok: true, reason: '' });
+  });
+  it('takes the cost and gives the tool', () => {
+    const st = fresh(); st.wood = 5; st.stone = 4;
+    const n = craft(R('spick'), st);
+    expect(n.wood).toBe(3); expect(n.stone).toBe(1); expect(n.pick).toBe(2);
+  });
+  it('does not change the old inventory', () => {
+    const st = fresh(); st.wood = 3;
+    craft(R('wpick'), st);
+    expect(st.wood).toBe(3); expect(st.pick).toBe(0);
+  });
+  it('returns null when it cannot craft', () => {
+    expect(craft(R('bow'), fresh())).toBe(null);
+  });
+  it('will not craft a tool you already have, or a worse one', () => {
+    const st = fresh(); st.wood = 10; st.pick = 2;
+    expect(canCraft(R('wpick'), st).reason).toBe('owned');
+    expect(canCraft(R('spick'), st).reason).toBe('owned');
+    st.bow = true; st.iron = 5;
+    expect(canCraft(R('bow'), st).reason).toBe('owned');
+  });
+  it('arrows can be crafted again and again', () => {
+    let st = fresh(); st.wood = 2; st.coal = 2;
+    st = craft(R('arrows'), st); st = craft(R('arrows'), st);
+    expect(st.arrows).toBe(16); expect(st.wood).toBe(0);
+  });
+  it('the whole game can be geared up from a sensible haul', () => {
+    let st = fresh(); st.wood = 17; st.stone = 5; st.iron = 6; st.coal = 1;
+    for (const id of ['wpick', 'wsword', 'spick', 'ssword', 'bow', 'arrows', 'isword', 'ipick']) {
+      const n = craft(R(id), st);
+      expect(n !== null).toBeTrue();
+      st = n;
+    }
+    expect(st.pick).toBe(3); expect(st.sword).toBe(3); expect(st.bow).toBeTrue();
+  });
+});
+
+describe('Zombie Ross — combat', () => {
+  it('sword damage goes up by tier', () => {
+    expect(swordDamage(0)).toBe(1);
+    expect(swordDamage(1)).toBe(3);
+    expect(swordDamage(3)).toBe(6);
+    expect(swordDamage(9)).toBe(6);
+  });
+  it('boss phases change at half and quarter health', () => {
+    expect(bossPhase(80, 80)).toBe(1);
+    expect(bossPhase(41, 80)).toBe(1);
+    expect(bossPhase(40, 80)).toBe(2);
+    expect(bossPhase(21, 80)).toBe(2);
+    expect(bossPhase(20, 80)).toBe(3);
+    expect(bossPhase(1, 80)).toBe(3);
+  });
+  it('aimVelocity lands on the target', () => {
+    const dx = 120, dy = -20, g = 250, v = aimVelocity(dx, dy, 230, g);
+    const t = dx / v.vx;
+    const y = v.vy * t + 0.5 * g * t * t;
+    expect(Math.abs(y - dy) < 0.001).toBeTrue();
+  });
+  it('aimVelocity works to the left too', () => {
+    const v = aimVelocity(-150, 0, 170, 500);
+    expect(v.vx < 0).toBeTrue();
+    expect(v.vy < 0).toBeTrue();
+  });
+});
+
+describe('Zombie Ross — objectives and timer', () => {
+  it('starts by asking for wood', () => {
+    expect(nextObjective(fresh(), {})).toContain('(0/3)');
+  });
+  it('walks through the crafting steps in order', () => {
+    const st = fresh(); st.wood = 3;
+    expect(nextObjective(st, {})).toContain('Wooden Pickaxe');
+    st.pick = 1; st.wood = 2;
+    expect(nextObjective(st, {})).toContain('Wooden Sword');
+    st.sword = 1; st.wood = 0;
+    expect(nextObjective(st, {})).toContain('stone (0/3)');
+    st.pick = 2; st.sword = 2;
+    expect(nextObjective(st, {})).toContain('iron');
+    st.bow = true; st.coal = 1; st.wood = 1;
+    expect(nextObjective(st, {})).toContain('Arrows');
+    st.arrows = 8;
+    expect(nextObjective(st, {})).toContain('FIREWALL');
+    expect(nextObjective(st, { firewall: true })).toContain('Zombie Ross');
+  });
+  it('the arena and the win override everything', () => {
+    expect(nextObjective(fresh(), { arena: true })).toBe('Defeat Zombie Ross!');
+    expect(nextObjective(fresh(), { arena: true, bossDead: true })).toBe('You did it!');
+  });
+  it('formats the time as m:ss', () => {
+    expect(formatTime(0)).toBe('0:00');
+    expect(formatTime(65.9)).toBe('1:05');
+    expect(formatTime(600)).toBe('10:00');
+  });
+});
