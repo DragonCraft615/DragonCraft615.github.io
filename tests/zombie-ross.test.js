@@ -12,6 +12,7 @@
  *   - damageAfterArmour         — Jamie's armour rule
  *   - chooseFood / eatFood / exhaust / regenInterval — Minecraft-style hunger, beef and wheat
  *   - weakenedDamage, bossMaxHp, starterState — Level 2 and 3 rules
+ *   - shieldBlock, diamond/gold tiers, trident recipe
  *
  * Why these matter: if a pickaxe tier is wrong the game can't be finished (iron and the
  * firewall need a stone pickaxe), and a crafting bug can eat resources or give tools free.
@@ -23,7 +24,7 @@
 
 // Tile ids: 0 air, 1 grass, 2 dirt, 3 stone, 4 coal, 5 iron, 6 log, 7 leaves, 8 bedrock,
 // 9 firewall, 10 glitch, 11 tall grass, 12 snow, 13 snowy leaves, 14 ice, 15 ice brick,
-// 16 sand, 17 sandstone, 18 sand brick, 19 cactus.
+// 16 sand, 17 sandstone, 18 sand brick, 19 cactus, 20 diamond ore, 21 gold ore.
 // minTier = pickaxe needed (0 = bare hands, 99 = never).
 const TILE_DEF = [
   { name: 'air',      solid: false, minTier: 99 },
@@ -46,11 +47,19 @@ const TILE_DEF = [
   { name: 'sandstone', solid: true, hard: 1.2, minTier: 1, drop: 'stone' },
   { name: 'sand brick', solid: true, minTier: 99 },
   { name: 'cactus',   solid: false, hard: 0.4, minTier: 0, drop: null },
+  { name: 'diamond',  solid: true,  hard: 2.8, minTier: 3, drop: 'diamond' },
+  { name: 'gold',     solid: true,  hard: 2.6, minTier: 3, drop: 'gold' },
 ];
-const PICK_SPEED = [1, 2.2, 3.5, 5];
-const SWORD_DAMAGE = [1, 3, 4, 6];
-const ARMOUR_NAMES = ['None', 'Leather', 'Stone', 'Iron'];
-const TIER_NAMES = ['bare-hand', 'Wooden', 'Stone', 'Iron'];
+// Tiers: 0 hands, 1 wood, 2 stone, 3 iron, 4 diamond (a bit better than iron), 5 gold (the best).
+const PICK_SPEED = [1, 2.2, 3.5, 5, 6, 7.5];
+const SWORD_DAMAGE = [1, 3, 4, 6, 7, 8];
+const ARMOUR_NAMES = ['None', 'Leather', 'Stone', 'Iron', 'Diamond', 'Gold'];
+const TIER_NAMES = ['bare-hand', 'Wooden', 'Stone', 'Iron', 'Diamond', 'Gold'];
+// Shields soak up this much damage in total, then break. No diamond or gold shields.
+const SHIELD_NAMES = ['None', 'Wooden', 'Stone', 'Iron'];
+const SHIELD_HP = [0, 20, 40, 60];
+// The trident: a stab up close, or throw it (then go and pick it up).
+const TRIDENT_STAB = 7, TRIDENT_THROW = 8;
 
 // Hunger works like Minecraft: 20 food points (10 drumsticks), a hidden saturation
 // buffer, and "exhaustion" from jumping, fighting, mining and healing.
@@ -66,11 +75,21 @@ const RECIPES = [
   { id: 'ssword', name: 'Stone Sword',    icon: '🗡️', desc: '4 damage',                       cost: { wood: 1, stone: 2 }, give: { sword: 2 } },
   { id: 'bow',    name: 'Bow',            icon: '🏹', desc: 'Shoot from a safe distance',    cost: { wood: 3, iron: 1 },  give: { bow: true } },
   { id: 'arrows', name: 'Arrows ×8',      icon: '➶',  desc: 'You can craft these again',     cost: { wood: 1, coal: 1 },  give: { arrows: 8 } },
-  { id: 'isword', name: 'Iron Sword',     icon: '⚔️', desc: '6 damage, the best there is',   cost: { wood: 1, iron: 2 },  give: { sword: 3 } },
+  { id: 'isword', name: 'Iron Sword',     icon: '⚔️', desc: '6 damage',                       cost: { wood: 1, iron: 2 },  give: { sword: 3 } },
   { id: 'ipick',  name: 'Iron Pickaxe',   icon: '⛏️', desc: 'Super-fast digging',            cost: { wood: 2, iron: 3 },  give: { pick: 3 } },
   { id: 'larmour', name: 'Leather Armour', icon: '🦺', desc: 'Blocks 1 damage from every hit', cost: { leather: 4 },      give: { armour: 1 } },
   { id: 'sarmour', name: 'Stone Armour',   icon: '🛡️', desc: 'Blocks 2 damage from every hit', cost: { stone: 6 },        give: { armour: 2 } },
   { id: 'iarmour', name: 'Iron Armour',    icon: '🛡️', desc: 'Blocks 3 damage from every hit', cost: { iron: 4 },         give: { armour: 3 } },
+  { id: 'wshield', name: 'Wooden Shield',  icon: '🛡️', desc: 'Hold Q / Shift to block. Soaks 20 damage', cost: { wood: 6 },         give: { shield: 1 } },
+  { id: 'sshield', name: 'Stone Shield',   icon: '🛡️', desc: 'Hold Q / Shift to block. Soaks 40 damage', cost: { wood: 2, stone: 5 }, give: { shield: 2 } },
+  { id: 'ishield', name: 'Iron Shield',    icon: '🛡️', desc: 'Hold Q / Shift to block. Soaks 60 damage', cost: { wood: 2, iron: 3 },  give: { shield: 3 } },
+  { id: 'dsword',  name: 'Diamond Sword',  icon: '💎', desc: '7 damage',                       cost: { wood: 1, diamond: 2 }, give: { sword: 4 } },
+  { id: 'dpick',   name: 'Diamond Pickaxe', icon: '💎', desc: 'Even faster digging',           cost: { wood: 2, diamond: 3 }, give: { pick: 4 } },
+  { id: 'darmour', name: 'Diamond Armour', icon: '💎', desc: 'Blocks 4 damage from every hit', cost: { diamond: 4 },        give: { armour: 4 } },
+  { id: 'trident', name: 'Trident',        icon: '🔱', desc: 'Stab up close (7) or throw it (8). Pick it up again!', cost: { diamond: 4, iron: 3 }, give: { trident: true } },
+  { id: 'gsword',  name: 'Gold Sword',     icon: '👑', desc: '8 damage, the best there is',    cost: { wood: 1, gold: 2 },  give: { sword: 5 } },
+  { id: 'gpick',   name: 'Gold Pickaxe',   icon: '👑', desc: 'The fastest digging',            cost: { wood: 2, gold: 3 },  give: { pick: 5 } },
+  { id: 'garmour', name: 'Gold Armour',    icon: '👑', desc: 'Blocks 5 damage from every hit', cost: { gold: 4 },           give: { armour: 5 } },
   { id: 'wheat',   name: 'Wheat',          icon: '🌾', desc: 'Eat it (E) for 3 drumsticks',    cost: { bone: 1, seeds: 1 }, give: { wheat: 1 } },
 ];
 
@@ -83,7 +102,8 @@ function mineTime(id, pickTier) {
 
 function canCraft(recipe, st) {
   const g = recipe.give;
-  if ((g.pick && st.pick >= g.pick) || (g.sword && st.sword >= g.sword) || (g.bow && st.bow) || (g.armour && st.armour >= g.armour)) {
+  if ((g.pick && st.pick >= g.pick) || (g.sword && st.sword >= g.sword) || (g.bow && st.bow) || (g.armour && st.armour >= g.armour) ||
+      (g.shield && st.shield >= g.shield) || (g.trident && st.trident)) {
     return { ok: false, reason: 'owned' };
   }
   for (const k in recipe.cost) {
@@ -102,6 +122,8 @@ function craft(recipe, st) {
   if (g.sword) next.sword = g.sword;
   if (g.bow) next.bow = true;
   if (g.armour) next.armour = g.armour;
+  if (g.shield) { next.shield = g.shield; next.shieldHp = SHIELD_HP[g.shield]; }
+  if (g.trident) next.trident = true;
   if (g.wheat) next.wheat = (next.wheat || 0) + g.wheat;
   if (g.arrows) next.arrows = (next.arrows || 0) + g.arrows;
   return next;
@@ -109,7 +131,7 @@ function craft(recipe, st) {
 
 // What you start with. Levels 2 and 3 can be picked from the home screen, so they come with a kit.
 function starterState(level) {
-  const st = { wood: 0, stone: 0, coal: 0, iron: 0, dirt: 0, arrows: 0, leather: 0, beef: 0, seeds: 0, bone: 0, wheat: 0, sword: 0, pick: 0, bow: false, armour: 0 };
+  const st = { wood: 0, stone: 0, coal: 0, iron: 0, dirt: 0, arrows: 0, leather: 0, beef: 0, seeds: 0, bone: 0, wheat: 0, diamond: 0, gold: 0, sword: 0, pick: 0, bow: false, armour: 0, shield: 0, shieldHp: 0, trident: false };
   if (level >= 2) Object.assign(st, { sword: 3, pick: 2, bow: true, arrows: 24, armour: 2, beef: 3, wood: 6, stone: 6, dirt: 10 });
   if (level >= 3) Object.assign(st, { pick: 3, armour: 3, arrows: 32, wheat: 2, iron: 2 });
   return st;
@@ -118,6 +140,12 @@ function starterState(level) {
 // Armour blocks 1 (leather), 2 (stone) or 3 (iron) damage, but every hit still does at least 1.
 function damageAfterArmour(dmg, armour) {
   return Math.max(1, dmg - (armour || 0));
+}
+
+// A raised shield soaks up damage until it's used up; anything left over gets through.
+function shieldBlock(dmg, shieldHp) {
+  const soaked = Math.min(dmg, shieldHp);
+  return { taken: dmg - soaked, shieldHp: shieldHp - soaked, broke: shieldHp > 0 && shieldHp - soaked <= 0 };
 }
 
 // Weakness (from mummy arrows): Jamie does 10% less damage.
@@ -161,7 +189,7 @@ function eatFood(kind, hp, max, food, sat) {
 }
 
 function swordDamage(tier) {
-  return SWORD_DAMAGE[Math.max(0, Math.min(3, tier))];
+  return SWORD_DAMAGE[Math.max(0, Math.min(SWORD_DAMAGE.length - 1, tier))];
 }
 
 // Boss health: Zombie Ross 80, the Sorceress 30% more, the Giant Husk 20% more than her.
@@ -221,7 +249,7 @@ function aimVelocity(dx, dy, speed, g) {
 
 // ─── Tests ──────────────────────────────────────────────────────────────────
 
-const fresh = () => ({ wood: 0, stone: 0, coal: 0, iron: 0, dirt: 0, arrows: 0, leather: 0, beef: 0, seeds: 0, bone: 0, wheat: 0, sword: 0, pick: 0, bow: false, armour: 0 });
+const fresh = () => ({ wood: 0, stone: 0, coal: 0, iron: 0, dirt: 0, arrows: 0, leather: 0, beef: 0, seeds: 0, bone: 0, wheat: 0, diamond: 0, gold: 0, sword: 0, pick: 0, bow: false, armour: 0, shield: 0, shieldHp: 0, trident: false });
 const R = (id) => RECIPES.find(r => r.id === id);
 
 describe('Zombie Ross — mineTime', () => {
@@ -298,7 +326,7 @@ describe('Zombie Ross — combat', () => {
     expect(swordDamage(0)).toBe(1);
     expect(swordDamage(1)).toBe(3);
     expect(swordDamage(3)).toBe(6);
-    expect(swordDamage(9)).toBe(6);
+    expect(swordDamage(9)).toBe(8);
   });
   it('boss phases change at half and quarter health', () => {
     expect(bossPhase(80, 80)).toBe(1);
@@ -460,5 +488,50 @@ describe('Zombie Ross — Levels 2 and 3', () => {
   it('snow and sand are solid ground you can dig by hand', () => {
     expect(TILE_DEF[12].solid).toBeTrue(); expect(TILE_DEF[16].solid).toBeTrue();
     expect(mineTime(12, 0)).toBe(0.5); expect(mineTime(16, 0)).toBe(0.5);
+  });
+});
+
+describe('Zombie Ross — diamond, gold, shields and trident', () => {
+  it('diamond is a bit better than iron, gold is better than diamond', () => {
+    expect(swordDamage(4)).toBe(7);
+    expect(swordDamage(5)).toBe(8);
+    expect(swordDamage(4) - swordDamage(3)).toBe(1);
+    expect(mineTime(3, 5) < mineTime(3, 4)).toBeTrue();
+    expect(mineTime(3, 4) < mineTime(3, 3)).toBeTrue();
+    expect(damageAfterArmour(6, 4)).toBe(2);
+    expect(damageAfterArmour(6, 5)).toBe(1);
+  });
+  it('diamond and gold ore need an iron pickaxe', () => {
+    expect(mineTime(20, 2)).toBe(Infinity);
+    expect(mineTime(21, 2)).toBe(Infinity);
+    expect(mineTime(20, 3) < Infinity).toBeTrue();
+    expect(TILE_DEF[20].drop).toBe('diamond');
+    expect(TILE_DEF[21].drop).toBe('gold');
+  });
+  it('shields: wooden 20, stone 40, iron 60, and no diamond or gold shields', () => {
+    let st = fresh(); st.wood = 20; st.stone = 10; st.iron = 5;
+    st = craft(R('wshield'), st);
+    expect(st.shield).toBe(1); expect(st.shieldHp).toBe(20);
+    st = craft(R('ishield'), st);
+    expect(st.shield).toBe(3); expect(st.shieldHp).toBe(60);
+    expect(canCraft(R('sshield'), st).reason).toBe('owned');
+    expect(RECIPES.filter(r => r.give.shield).length).toBe(3);
+  });
+  it('a shield soaks damage until it breaks, then the rest gets through', () => {
+    expect(shieldBlock(6, 20)).toEqual({ taken: 0, shieldHp: 14, broke: false });
+    expect(shieldBlock(6, 6)).toEqual({ taken: 0, shieldHp: 0, broke: true });
+    expect(shieldBlock(10, 4)).toEqual({ taken: 6, shieldHp: 0, broke: true });
+  });
+  it('a broken shield can be crafted again', () => {
+    const st = fresh(); st.wood = 6;
+    expect(canCraft(R('wshield'), st).ok).toBeTrue();
+  });
+  it('the trident costs 4 diamonds and 3 iron, and you only need one', () => {
+    let st = fresh(); st.diamond = 4; st.iron = 3;
+    st = craft(R('trident'), st);
+    expect(st.trident).toBeTrue(); expect(st.diamond).toBe(0); expect(st.iron).toBe(0);
+    st.diamond = 4; st.iron = 3;
+    expect(canCraft(R('trident'), st).reason).toBe('owned');
+    expect(TRIDENT_STAB).toBe(swordDamage(4));
   });
 });
