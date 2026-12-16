@@ -48,25 +48,67 @@ canvas{display:block;margin:auto;image-rendering:pixelated;max-width:100%}
 // ===== PURE LOGIC (copied verbatim into tests/dragon-egg-island.test.js) =====
 const powersByTile={B:'Ember',I:'Ember',F:'Splash',':':'Sprout',C:'Boulder',W:'Zephyr'};
 const mains=['Ember','Splash','Sprout','Boulder','Zephyr'];
+// Tiles nobody can walk on. Rafts make lava (L) safe; fans fill sky gaps (^).
+const SOLID='#~OL^wK';
 function puffEffect(tile,powers){
-  if('gsb'.includes(tile)&&tile)return 'stun';
+  if('gsbk'.includes(tile)&&tile)return 'stun';
   const need=powersByTile[tile];
   return need&&powers[need]?need:null;
 }
 function canPush(room,x,y,dx,dy){
   return Math.abs(dx)+Math.abs(dy)===1&&room[y]?.[x]==='K'&&['.','O'].includes(room[y+dy]?.[x+dx]);
 }
+// Number stones are digits, or letters a room gives a value to (e.g. {A:10}).
+function stoneValue(t,values={}){
+  if(values[t]!==undefined)return values[t];
+  return /^[1-9]$/.test(t)?+t:null;
+}
 function sumGateOpen(litValues,target){return litValues.reduce((a,b)=>a+b,0)===target}
-function nextSkipCount(seq){return seq.length?seq.at(-1)+(seq[1]??seq[0]*2)-seq[0]:2}
+function nextSkipCount(seq,step=2){return (seq.at(-1)||0)+step}
+// Ask for the gems; pay them only if there are enough.
+function payToll(gems,target){return gems>=target?{paid:true,gems:gems-target}:{paid:false,gems}}
+// Picture hint: which stones make the target (smallest set first).
+function sumHint(values,target){
+  let best=null;
+  for(let m=1;m<1<<values.length;m++){
+    const pick=values.filter((v,i)=>m&1<<i);
+    if(sumGateOpen(pick,target)&&(!best||pick.length<best.length))best=pick;
+  }
+  return best;
+}
 function slideOnIce(room,x,y,dx,dy){
   if(Math.abs(dx)+Math.abs(dy)===1)while(room[y]?.[x]==='_'&&'_.GN'.includes(room[y+dy]?.[x+dx])){x+=dx;y+=dy}
   return {x,y};
+}
+// A fan blows clouds into every sky gap touching it.
+function fanFill(room,x,y){
+  const out=[],seen=new Set(),todo=[[x+1,y],[x-1,y],[x,y+1],[x,y-1]];
+  while(todo.length){
+    const [u,v]=todo.pop(),k=u+','+v;
+    if(seen.has(k)||room[v]?.[u]!=='^')continue;
+    seen.add(k);out.push([u,v]);todo.push([u+1,v],[u-1,v],[u,v+1],[u,v-1]);
+  }
+  return out;
+}
+// Rock rafts ride along lava, wait at each end, and turn round.
+function raftStep(room,r){
+  const x=r.x+r.dx,y=r.y+r.dy;
+  if(room[y]?.[x]==='L')return {...r,x,y,wait:.9};
+  return {...r,dx:-r.dx,dy:-r.dy,wait:1.6};
+}
+// King Grumble: a shield per phase, two puffs each, then blow him away.
+const BOSS_SHIELDS=['B','F','C'];
+function bossAfterHit(b){
+  if(b.hp>1)return {...b,hp:b.hp-1};
+  if(b.phase+1<BOSS_SHIELDS.length)return {...b,phase:b.phase+1,hp:2};
+  if(b.phase+1===BOSS_SHIELDS.length)return {...b,phase:b.phase+1,hp:1};
+  return {...b,hp:0,beaten:true};
 }
 function takeHit(s){
   if(s.inv>0)return s;
   return {...s,hp:s.hp>1?s.hp-1:s.max,inv:1.5,...(s.hp===1?s.nest:{})};
 }
-function islandUnlocked(s,n){return n>=1&&n<=3&&n<=s.unlocked}
+function islandUnlocked(s,n){return n>=1&&n<=6&&n<=s.unlocked}
 function islandStars(s,n){return Object.keys(s.eggs).filter(id=>s.eggs[id]&&Math.floor(CARDS.findIndex(c=>c[0]===id)/3)===n-1).length}
 const CARDS=[
  ['Ember','#ff7545',4,3,5,'Burns brambles and melts ice!'],
@@ -92,8 +134,9 @@ function migrateSave(raw){
   const eggs=flags(v?.eggs);
   return {version:1,eggs,sausages:flags(v?.sausages),taken:flags(v?.taken),opened:flags(v?.opened),
     gems:Number.isSafeInteger(v?.gems)&&v.gems>0?v.gems:0,
-    unlocked:eggs.Sprout?4:eggs.Splash?3:eggs.Ember?2:1,
-    settings:{muted:v?.settings?.muted===true},seen:!!v?.seen,rooms:[0,1,2].map(i=>[1,2,3,4].includes(v?.rooms?.[i])?v.rooms[i]:0)};
+    unlocked:eggs.Zephyr?6:eggs.Boulder?5:eggs.Sprout?4:eggs.Splash?3:eggs.Ember?2:1,
+    trophy:v?.trophy===true,
+    settings:{muted:v?.settings?.muted===true},seen:!!v?.seen,rooms:[0,1,2,3,4,5].map(i=>[1,2,3,4].includes(v?.rooms?.[i])?v.rooms[i]:0)};
 }
 const ISLANDS=[
  {name:'Meadow',color:'#87cc58',rooms:[
@@ -282,9 +325,144 @@ const ISLANDS=[
     '################'
   ]},
  ]},
- {name:'Lava Hollow',color:'#f47649',rooms:[]},
- {name:'Sky Castle',color:'#b9aaff',rooms:[]},
- {name:'King Grumble',color:'#e9bd5e',rooms:[]}
+ {name:'Lava Hollow',color:'#e9875a',rooms:[
+  {hint:"🛶 Hop on the rock raft!", gates:{}, map:[
+    '################',
+    '#....LLLLL.###.#',
+    '#..G.LLLLL.CG#.#',
+    '#....LLLLL.###.#',
+    '#....LLLLL.....#',
+    '#N...MLLLL......',
+    '#....LLLLL.....#',
+    '#.s..LLLLL..G..#',
+    '#R...LLLLL.....#',
+    '################'
+  ]},
+  {hint:"👣 Count in fives!", gates:{"=":{"type":"skip","step":5,"target":20}}, values:{A:5,D:10,J:15,Q:20}, map:[
+    '################',
+    '#.........#....#',
+    '#..A...J..#.G..#',
+    '#.........#....#',
+    '#.........#....#',
+    '.N...#....=.....',
+    '#.........#....#',
+    '#..Q...D..#.g..#',
+    '#R........#....#',
+    '################'
+  ]},
+  {hint:"💎 Feed the gate 10 gems!", gates:{"=":{"type":"gems","target":10}}, map:[
+    '################',
+    '#.G.G.....#..#e#',
+    '#.G.G.....#..#C#',
+    '#.........#....#',
+    '#.G.G..F..#....#',
+    '.N.....F..=.....',
+    '#.G.G..F..#....#',
+    '#.G.G.....#.s..#',
+    '#R........#....#',
+    '################'
+  ]},
+  {hint:"🛶 Ride the raft up!", gates:{}, map:[
+    '################',
+    '#.....LL.......#',
+    '#.....LLL......#',
+    '#.G...LLL..G...#',
+    '#.....LLL......#',
+    '.N....LLL.......',
+    '#.....LLL...G..#',
+    '#.....LLL..g...#',
+    '#R.....VL......#',
+    '################'
+  ]},
+  {hint:"🥚 Find the rock dragon!", gates:{}, map:[
+    '################',
+    '#....##e########',
+    '#....##C####S###',
+    '#....#...###%###',
+    '#.G..:...#.....#',
+    '.N...:...F..E..#',
+    '#....:...#.....#',
+    '#..g.#####.....#',
+    '#R...#####.....#',
+    '################'
+  ]},
+ ]},
+ {name:'Sky Castle',color:'#b7b2f2',rooms:[
+  {hint:"☁️ Mind the sky gaps!", gates:{}, map:[
+    '################',
+    '#....^^^...#...#',
+    '#.G..^^^...#.G.#',
+    '#....^^^...#...#',
+    '#....^^^...#...#',
+    '#N...:::...C....',
+    '#....^^^...#...#',
+    '#.s..^^^...#...#',
+    '#R...^^^...#...#',
+    '################'
+  ]},
+  {hint:"💨 Make fifteen!", gates:{"=":{"type":"sum","target":15}}, values:{A:10}, map:[
+    '################',
+    '#........#.....#',
+    '#..5...A.#.....#',
+    '#........#..g..#',
+    '#....^...#.....#',
+    '.N.......=......',
+    '#........#.....#',
+    '#..7...8.#..G..#',
+    '#R.......#.....#',
+    '################'
+  ]},
+  {hint:"📦 Box over the cloud hole!", gates:{}, map:[
+    '################',
+    '#.......^......#',
+    '#..G....^..G...#',
+    '#.......^......#',
+    '#.......^..b...#',
+    '.N...K..O.......',
+    '#.......^......#',
+    '#..s....^...F..#',
+    '#R......^......#',
+    '################'
+  ]},
+  {hint:"💨 Puff the goblins!", gates:{}, map:[
+    '################',
+    '#........#######',
+    '#..g.....###e###',
+    '#.........##^###',
+    '#....g....#W^..#',
+    '.N..........H...',
+    '#..........G...#',
+    '#....b.........#',
+    '#R.............#',
+    '################'
+  ]},
+  {hint:"🥚 Wake the wind dragon!", gates:{}, map:[
+    '################',
+    '#....#e#####S###',
+    '#....#^#####%###',
+    '#....W^.#..#%###',
+    '#....:..#..#...#',
+    '.N...:..C..F.E.#',
+    '#....:..#..#...#',
+    '#..g.####..#...#',
+    '#R...####..#...#',
+    '################'
+  ]},
+ ]},
+ {name:'King Grumble',color:'#d9b25c',boss:true,rooms:[
+  {hint:"🔥 Burn his bramble shield!", gates:{}, map:[
+    '################',
+    '#...^..........#',
+    '#...^....#.....#',
+    '#...^..........#',
+    '#...^....BBB...#',
+    '#N..:....BkB...#',
+    '#...^....BBB...#',
+    '#...^....#.....#',
+    '#...^..........#',
+    '################'
+  ]},
+ ]}
 ];
 // ===== END PURE LOGIC =====
 
@@ -333,7 +511,7 @@ const go=(label,action)=>'<button class="go" onclick="'+action+'">'+label+'</but
 const bookBtn='<button onclick="book()">📖 Card Book</button>';
 function title(){
  show('title','<nav><a href="adventure-games.html">← Adventure Games</a>'+mute()+'<button onclick="settings()">⚙️</button></nav>'+
- '<h1>Dragon Egg Island</h1><canvas class="banner" width="480" height="156"></canvas><p>'+
+ '<h1>Dragon Egg Island'+(save.trophy?' 🏆':'')+'</h1><canvas class="banner" width="480" height="156"></canvas><p>'+
  go(save.seen?'▶ Play':'▶ Start','begin()')+bookBtn+'</p><small>⬅️ ↑ ↓ ➡️ Move　·　Space 💨 Puff　·　Esc Ⅱ</small>'+
  (volatile?'<p>Saving unavailable</p>':''));
  banner(2);
@@ -354,10 +532,20 @@ function story(i){
 function hub(){
  show('hub','<nav><button onclick="title()">🏠</button><h2>Egg Islands</h2>'+bookBtn+mute()+'</nav><div class="grid">'+ISLANDS.map((is,i)=>{
    let open=islandUnlocked(save,i+1);
+   const status=is.boss?(save.trophy?'🏆 Beaten! ▶':'👑 Boss! ▶'):'🥚 '+islandStars(save,i+1)+'/3　'+(save.sausages[i+1]?'🌭':'')+(newSecret(i)?' ✨':'')+' ▶';
    return '<button '+(open?'onclick="enter('+i+')"':'disabled')+'><canvas width="160" height="94"></canvas>'+is.name+
-    '<small>'+(open?'🥚 '+islandStars(save,i+1)+'/3　'+(save.sausages[i+1]?'🌭':'')+' ▶':i<3?'🔒 '+mains[i-1]:'🔒 Coming soon!')+'</small></button>';
- }).join('')+'</div><p>💎 '+save.gems+'　🥚 '+Object.keys(save.eggs).length+'/15　🌭 '+Object.keys(save.sausages).length+'/3</p>');
+    '<small>'+(open?status:'🔒 '+mains[i-1])+'</small></button>';
+ }).join('')+'</div><p>💎 '+save.gems+'　🥚 '+Object.keys(save.eggs).length+'/15　🌭 '+Object.keys(save.sausages).length+'/5'+(save.trophy?'　🏆':'')+'</p>'+
+ (ISLANDS.some((is,i)=>newSecret(i))?'<small>✨ = a new power opens a secret there!</small>':''));
  app.querySelectorAll('canvas').forEach((el,i)=>islet(el.getContext('2d'),80,58,i));
+}
+// ✨ on the map: an island still hides an egg or sausage, and you now own a
+// later island's power whose obstacle appears there.
+function newSecret(i){
+ const is=ISLANDS[i];
+ if(is.boss||!is.rooms.length||(islandStars(save,i+1)===3&&save.sausages[i+1]))return false;
+ const tiles=is.rooms.map(r=>r.map.join('')).join('');
+ return mains.some((m,k)=>k>i&&save.eggs[m]&&Object.entries(powersByTile).some(([t,p])=>p===m&&tiles.includes(t)));
 }
 function book(){
  show('book','<nav>'+go('← Map','hub()')+'<h2>Card Book</h2>'+mute()+'</nav><div class="grid book">'+CARDS.map(([name],i)=>'<button '+(save.eggs[name]?'onclick="card('+i+',false)"':'disabled')+'><canvas width="90" height="80"></canvas>'+(save.eggs[name]?name:'?')+'</button>').join('')+'</div>');
@@ -370,9 +558,11 @@ function card(i,fresh){
  '<p>'+fact+read(name+'. '+fact)+'</p></div>'+ (fresh?go('▶ Explore','resume()')+'<button onclick="hub()">🗺 Map</button>':go('📖 Back','book()')));
  dragon(app.querySelector('canvas').getContext('2d'),90,72,8,i);
 }
+// Boss fights only send you home to the nest; puzzle rooms also reset.
+function unstick(){if(boss){Object.assign(hero,hero.nest);shots=[]}else resetRoom();resume()}
 function pause(){
  if(mode!=='play')return;
- show('pause','<h2>Paused</h2>'+go('▶ Play','resume()')+'<button onclick="resetRoom();resume()">🌀 I’m stuck!</button><p><button onclick="hub()">🗺 Map</button>'+bookBtn+mute()+'</p><small>WASD / arrows · Space / Enter to Puff</small>');
+ show('pause','<h2>Paused</h2>'+go('▶ Play','resume()')+'<button onclick="unstick()">🌀 I’m stuck!</button><p><button onclick="hub()">🗺 Map</button>'+bookBtn+mute()+'</p><small>WASD / arrows · Space / Enter to Puff</small>');
 }
 // Pixel sprites, with one palette per hatchling.
 function box(c,x,y,w,h,color){c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),w,h)}
@@ -400,7 +590,16 @@ function dragon(c,x,y,z,i=-1,dark=false,flip=false){
  c.save();c.translate(Math.round(x),Math.round(y));c.scale(flip?-z:z,z);
  let palette={x:'#19213c',c:CARDS[i]?.[1]||'#41e5ae',p:'#ffe8a4',o:['#fe6854','#6660de','#2caa83'][i%3]||'#ff7740',y:'#ffcd43',h:'#ffffff77',k:'#101125',w:'#fff'};
  sprite.forEach((r,b)=>[...r].forEach((p,a)=>{if(p!==' ')box(c,a-9,b-7,1,1,dark?'#425078':p==='h'?palette.c:palette[p]);if(p==='h'&&!dark)box(c,a-9,b-7,1,1,palette.h)}));
- if(i>=0&&!dark)label(c,['✦','●','♥','♦','❄'][i%5],-2,0,4,'#fff');
+ if(i>=0){
+   // Each island's dragons share a look: leaf crest, frost spikes, leafy tail, rock spikes, wings.
+   const g=Math.floor(i/3),v=i%3,ink=dark?'#425078':null,px=(x,y,col)=>box(c,x-9,y-7,1,1,ink||col);
+   if(g===0){px(8,0,'#4fbf3a');px(9,-1,'#4fbf3a');px(10,0,'#7be05a');if(v===2){px(11,-1,'#4fbf3a')}}
+   if(g===1)for(let k=0;k<3+v;k++){px(5+k*2,1,'#e8fbff');px(5+k*2,0,'#bff4ff')}
+   if(g===2){px(-1,10,'#3aa84a');px(-1,9,'#7be05a');px(0,8,'#3aa84a');if(v)px(-2,11,'#7be05a')}
+   if(g===3)for(let k=0;k<3;k++){px(6+k*2,1,'#6f6a6a');px(6+k*2,0,'#9a9494');if(v===1)px(7+k*2,0,'#ff7a2e')}
+   if(g===4){for(let k=0;k<4;k++)px(9+k,3-k+(v===2?0:1),'#f5f3ff');px(10,4,'#d8d2ff');px(11,3,'#d8d2ff');px(12,2,'#d8d2ff')}
+   if(!dark)label(c,['♥','❄','♣','◆','✦'][g],-2,0,4,'#fff');
+ }
  c.restore();
 }
 function egg(c,x,y,z,col){
@@ -414,13 +613,22 @@ function tree(c,x,y,z,col){
 }
 function islet(c,x,y,i){
  let col=ISLANDS[i].color;
+ if(i===3){
+   oval(c,x,y+16,65,14,'#2b92af');for(let k=0;k<4;k++)oval(c,x,y+12-k*4,49+k*2,14,['#3a2230','#6b3a2e','#a85a3a',col][k]);
+   for(const [u,h] of [[-26,26],[22,18]]){box(c,x+u-9,y-h,18,h+4,'#4a2b2b');box(c,x+u-5,y-h,10,6,'#ff7a2e');box(c,x+u-3,y-h-6,6,6,'#ffd44a')}
+   egg(c,x,y-11,16,CARDS[9][1]);return;
+ }
+ if(i===4){
+   for(const [u,v,r] of [[-38,14,18],[36,16,16],[0,20,26]])oval(c,x+u,y+v,r*1.6,r*.6,'#ffffffcc');
+   box(c,x-28,y-30,14,34,'#5d5a9e');box(c,x+14,y-30,14,34,'#5d5a9e');box(c,x-14,y-18,28,22,'#7e7ac6');
+   for(const u of [-28,-20,14,22])box(c,x+u,y-36,6,6,'#5d5a9e');
+   egg(c,x,y-26,13,CARDS[12][1]);return;
+ }
  oval(c,x,y+16,65,14,'#2b92af');oval(c,x,y+14,60,13,'#9cf9ed');
  for(let k=0;k<4;k++)oval(c,x,y+12-k*4,49+k*2,14,['#56354c','#ad6346','#f5c47e',col][k]);
  if(i<3){tree(c,x-24,y-16,1.25,['#27864b','#77b3da','#147265'][i]);tree(c,x+23,y-10,.85,'#216a63');egg(c,x,y-11,16,CARDS[i*3][1])}
  else {
-   box(c,x-16,y-33,32,26,'#273056');
-   box(c,x-10,y-46,20,16,'#273056');box(c,x-5,y-41,10,8,'#93aac9');
-   label(c,'♦',x,y-20,18,'#ffce51');
+   monster(c,'k',x,y-20,.9);
  }
 }
 function banner(i){
@@ -436,11 +644,15 @@ function banner(i){
  egg(c,277,105,25,'#fe7544');egg(c,319,116,15,'#29bfd8');
 }
 
+// ===== ROOM LOGIC (copied verbatim into tests/dragon-egg-island.test.js) =====
 // Room state. Only loot, unlocked gates and the last room survive a visit.
 const dirs={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
-let island,index,level,map,hero,foes,shots,trail,lit,seq,misses,gate,ctx,flash,message,until,slide,shake;
+let island,index,level,map,hero,foes,shots,trail,lit,seq,misses,gate,ctx,flash,message,until,slide,shake,rafts,boss;
 const at=(x,y)=>map[y]?.[x]??'#', id=(x,y)=>[island,index,x,y].join('/'), roomKey=()=>island+'/'+index;
-function enter(n){island=n;loadRoom(save.rooms[n]);resume()}
+const valueAt=(x,y)=>stoneValue(at(x,y),level.values);
+const isStone=t=>stoneValue(t,level.values)!==null;
+const raftAt=(x,y)=>rafts.find(r=>r.x===x&&r.y===y);
+function enter(n){island=n;loadRoom(ISLANDS[n].boss?0:save.rooms[n]);resume()}
 function resetRoom(){
  for(const k of Object.keys(save.opened))if(k.startsWith(roomKey()+'/'))delete save.opened[k];
  loadRoom(index)
@@ -448,7 +660,7 @@ function resetRoom(){
 function loadRoom(n,back=false){
  const old=hero;
  index=n;level=ISLANDS[island].rooms[n];gate=level.gates['='];
- map=level.map.map(r=>[...r]);foes=[];shots=[];trail=[];lit=new Set();seq=[];misses=0;flash=null;message='';until=shake=0;slide=null;held='';
+ map=level.map.map(r=>[...r]);foes=[];shots=[];trail=[];lit=new Set();seq=[];misses=0;flash=null;message='';until=shake=0;slide=null;held='';rafts=[];boss=null;
  save.rooms[island]=n;persist();
  const max=3+mains.filter(m=>save.eggs[m]).length;
  hero={x:back?14:1,y:5,nest:{x:1,y:5},dx:back?-1:1,dy:0,hp:back?Math.min(old.hp,max):max,max,inv:1};
@@ -456,6 +668,8 @@ function loadRoom(n,back=false){
    if('sgb'.includes(t)){
      foes.push({x,y,type:t,hp:t==='s'?1:2,dx:1,wait:1,throwIn:3,stun:0});r[x]='.';
    }
+   if(t==='k'){boss={x,y,type:'k',phase:0,hp:2,stun:0,throwIn:3.2};foes.push(boss);r[x]='.'}
+   if(t==='M'||t==='V'){rafts.push({x,y,dx:t==='M'?1:0,dy:t==='V'?-1:0,wait:1.6});r[x]='L'}
    if(back&&t==='_'&&island===1&&index===1)r[x]='.';
    if(t==='O'&&save.opened[id(x,y)]){
      r[x]='.';
@@ -468,8 +682,193 @@ function loadRoom(n,back=false){
  }));
 }
 function eggIndex(t){return 3*island+(t==='E'?0:index===4?2:1)}
+function openGate(){
+ for(const row of map)if(row.includes('='))row[row.indexOf('=')]='.';
+ save.opened[roomKey()]=true;persist();win();say('⭐ Gate open!');
+}
+function wrong(){
+ misses++;shake=clock+.4;sound(330);sound(260,.12);say('🤔 Try again!',1);
+}
+function stone(x,y){
+ const k=x+16*y;
+ if(save.opened[roomKey()])return;
+ if(lit.has(k)){lit.delete(k);return}
+ lit.add(k);
+ const values=[...lit].map(p=>valueAt(p%16,Math.floor(p/16)));
+ if(sumGateOpen(values,gate.target))openGate();
+ else if(values.reduce((a,b)=>a+b,0)>gate.target){lit.clear();wrong()}
+}
+function stepStone(v){
+ if(save.opened[roomKey()])return;
+ if(v!==nextSkipCount(seq,gate.step)){seq=[];Object.assign(hero,hero.nest);trail=[];wrong();return}
+ seq.push(v);sound(400+50*seq.length);if(v===gate.target)openGate();
+}
+function toll(){
+ const r=payToll(save.gems,gate.target);
+ if(!r.paid){misses++;shake=clock+.4;sound(330);say('💎 Find '+(gate.target-save.gems)+' more!',2);return}
+ save.gems=r.gems;openGate();
+}
+function collect(t,x,y){
+ if(t==='N'){hero.hp=hero.max;hero.nest={x,y};return}
+ if(t==='R'){resetRoom();say('🌀 Back to the nest!');return}
+ if(gate?.type==='skip'&&isStone(t))return stepStone(stoneValue(t,level.values));
+ if(!'EeGHS'.includes(t))return;
+ map[y][x]='.';sound(880);
+ if(t==='H')hero.hp=Math.min(hero.max,hero.hp+1);
+ if(t==='G'){save.gems++;save.taken[id(x,y)]=true}
+ if(t==='S'){save.sausages[island+1]=true;win();say('🌭 Golden Sausage!',3)}
+ if('Ee'.includes(t)){
+   let i=eggIndex(t);save.eggs[CARDS[i][0]]=true;
+   if(t==='E'){hero.hp=++hero.max;save.unlocked=Math.max(save.unlocked,island+2)}
+   win();hatch(i);
+ }
+ persist();
+}
+function move(dx,dy,sliding=false){
+ if(slide&&!sliding)return;
+ hero.dx=dx;hero.dy=dy;
+ const x=hero.x+dx,y=hero.y+dy,t=at(x,y);
+ if(x<0||x>=16){loadRoom(index+dx,dx<0);refresh();return}
+ if(boss&&boss.x===x&&boss.y===y){hit(-dx,-dy);return}
+ if(t==='K'){
+   if(!canPush(map,x,y,dx,dy))return;
+   if(at(x+dx,y+dy)==='O'){save.opened[id(x+dx,y+dy)]=true;persist();win();map[y+dy][x+dx]='.'}else map[y+dy][x+dx]='K';map[y][x]='.';sound(170);
+ }else if(t==='='){gate.type==='gems'?toll():wrong();return}
+ else if(powersByTile[t]){
+   say(save.eggs[powersByTile[t]]?'💨 Puff!':'🔒 Find '+powersByTile[t]+'!',1.4);return
+ }else if(t==='L'&&raftAt(x,y)){/* hop aboard */}
+ else if(SOLID.includes(t))return;
+ trail.unshift({x:hero.x,y:hero.y});trail.length=Math.min(6,trail.length);
+ hero.x=x;hero.y=y;
+ if(t==='_'&&!sliding){
+   const end=slideOnIce(map,x,y,dx,dy);
+   if(end.x!==x||end.y!==y)slide={...end,dx,dy,wait:.09};
+ }
+ collect(t,x,y);contact();refresh();
+}
+// What a Puff would do next: used for the little 💨 bubble over the dragon.
+function puffTarget(){
+ const {x,y,dx,dy}=hero;
+ if(gate?.type==='sum'&&isStone(at(x,y))&&!save.opened[roomKey()])return true;
+ for(let r=1;r<=3;r++){
+   const u=x+r*dx,v=y+r*dy,t=at(u,v);
+   if(foes.some(f=>f.x===u&&f.y===v))return true;
+   if(puffEffect(t,save.eggs))return true;
+   if(gate?.type==='sum'&&isStone(t)&&!save.opened[roomKey()])return true;
+   if(SOLID.includes(t)||'=#'.includes(t)||powersByTile[t])return false;
+ }
+ return false;
+}
+function puff(){
+ if(slide)return;
+ const {x,y,dx,dy}=hero;
+ if(gate?.type==='sum'&&isStone(at(x,y))){stone(x,y);sound(560);return}
+ sound(440);flash={x,y,dx,dy,end:clock+.21,col:'#fff2b8',range:1};
+ for(let r=1;r<=3;r++){
+   const u=x+r*dx,v=y+r*dy,t=at(u,v),effect=puffEffect(t,save.eggs);
+   flash.range=r;
+   let f=foes.find(f=>f.x===u&&f.y===v);
+   if(f){hurt(f);return}
+   if(effect){
+     flash.col=CARDS.find(c=>c[0]===effect)[1];
+     if(t==='W'){
+       map[v][u]='w';
+       for(const [i,j] of fanFill(map,u,v))map[j][i]='.';
+       say('🌪 Whoosh! Clouds!',1.6);
+     }else map[v][u]='.';
+     if(t===':')for(let d=1;d<3&&at(u+dx*d,v+dy*d)===':';d++)map[v+dy*d][u+dx*d]='.';
+     sound(760,.08);return
+   }
+   if(powersByTile[t]){say('🔒 Find '+powersByTile[t]+'!');return}
+   if(isStone(t)&&gate?.type==='sum'){stone(u,v);return}
+   if('#~KO=w'.includes(t))break;
+ }
+ // Close targets are forgiving even when the player faces away.
+ const f=foes.find(f=>f!==boss&&Math.abs(f.x-x)+Math.abs(f.y-y)<=1);
+ if(f)hurt(f);
+}
+function hurt(f){
+ if(f===boss)return hurtBoss();
+ f.stun=1.8;sound(220);
+ if(--f.hp===0){
+   foes.splice(foes.indexOf(f),1);
+   if(at(f.x,f.y)==='.'&&Math.random()<.3)map[f.y][f.x]='H';
+ }
+}
+const BOSS_HINTS=['🔥 Burn his bramble shield!','💧 Put out his fire shield!','🪨 Smash his rock armour!','🌪 Blow him away!'];
+function hurtBoss(){
+ if(boss.stun>.6)return;
+ const before=boss.phase;
+ Object.assign(boss,bossAfterHit(boss),{stun:1.2});sound(180);sound(120,.1);shake=clock+.4;
+ if(boss.beaten){foes=[];shots=[];save.trophy=true;persist();win();victory();return}
+ if(boss.phase===before){say('👑 Ouch!',1);return}
+ // New phase: King Grumble stomps you back to the nest and grows a new shield.
+ const shield=BOSS_SHIELDS[boss.phase];
+ Object.assign(hero,hero.nest);trail=[];shots=[];
+ for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)if((i||j)&&'.BFC'.includes(at(boss.x+i,boss.y+j)))map[boss.y+j][boss.x+i]=shield||'.';
+ if(boss.phase>=1&&at(boss.x-3,boss.y-3)==='.')foes.push({x:boss.x-3,y:boss.y-3,type:'s',hp:1,dx:1,wait:1,throwIn:3,stun:0});
+ say(boss.phase<3?'👑 STOMP! A new shield!':'👑 He’s wobbling! Puff!',2.2);
+}
+function hit(dx,dy){
+ if(hero.inv>0||mode!=='play')return;
+ const dead=hero.hp===1;
+ hero=takeHit(hero);slide=null;trail=[];sound(135);
+ if(dead){say('🪺 Oops! Back to the nest!');held=''}
+ else if(at(hero.x+dx,hero.y+dy)==='.'&&hero.x+dx>0&&hero.x+dx<15&&!raftAt(hero.x,hero.y)){hero.x+=dx;hero.y+=dy}
+ refresh();
+}
+function contact(){
+ if(foes.some(f=>f!==boss&&!f.stun&&f.x===hero.x&&f.y===hero.y))hit(-hero.dx,-hero.dy);
+}
+function tick(dt){
+ clock+=dt;hero.inv=Math.max(0,hero.inv-dt);
+ if(message&&clock>until){message='';refresh()}
+ if(slide){
+   const s=slide;s.wait-=dt;
+   if(s.wait<=0){s.wait=.09;move(s.dx,s.dy,true);if(hero.x===s.x&&hero.y===s.y)slide=null}
+ }else if(held&&(repeat-=dt)<=0){repeat=.155;move(...dirs[held])}
+ if(mode!=='play')return;
+ rafts=rafts.map(r=>{
+   if((r.wait-=dt)>0)return r;
+   const next=raftStep(map,r),riding=hero.x===r.x&&hero.y===r.y;
+   if(riding){hero.x=next.x;hero.y=next.y;trail=[]}
+   return next;
+ });
+ for(const f of foes){
+   f.stun=Math.max(0,f.stun-dt);if(f.stun)continue;
+   const dx=hero.x-f.x,dy=hero.y-f.y;
+   if(f.type==='k'){
+     if((f.throwIn-=dt)<=0){
+       const horiz=Math.abs(dx)>=Math.abs(dy);
+       shots.push({x:f.x,y:f.y,dx:horiz?Math.sign(dx)||-1:0,dy:horiz?0:Math.sign(dy),goo:true});
+       f.throwIn=3.2-f.phase*.4;
+     }
+   }else if(f.type==='b'){
+     if((f.throwIn-=dt)<=0){
+       const horiz=Math.abs(dx)>=Math.abs(dy);
+       shots.push({x:f.x,y:f.y,dx:horiz?Math.sign(dx)||1:0,dy:horiz?0:Math.sign(dy)});f.throwIn=3;
+     }
+   }else if((f.wait-=dt)<=0){
+     f.wait=.74;
+     let [a,b]=[f.dx,0];
+     if(f.type==='s')[a,b]=Object.values(dirs)[Math.floor(Math.random()*4)];
+     else if(Math.abs(dx)+Math.abs(dy)<=3)[a,b]=Math.abs(dx)>Math.abs(dy)?[Math.sign(dx),0]:[0,Math.sign(dy)];
+     if(at(f.x+a,f.y+b)==='.'&&f.x+a>0&&f.x+a<15&&!(boss&&boss.x===f.x+a&&boss.y===f.y+b)){f.x+=a;f.y+=b}else f.dx*=-1;
+   }
+ }
+ contact();
+ shots=shots.filter(s=>{
+   s.x+=s.dx*dt*(s.goo?2.2:2.6);s.y+=s.dy*dt*(s.goo?2.2:2.6);
+   const t=at(Math.round(s.x),Math.round(s.y));
+   if(s.goo?t==='#':'#~KOBIF:CWw='.includes(t))return false;
+   if(Math.hypot(hero.x-s.x,hero.y-s.y)<.65){hit(s.dx,s.dy);return false}
+   return true;
+ });
+}
+// ===== END ROOM LOGIC =====
+
 function resume(){
- mode='play';held='';window.speechSynthesis?.cancel();
+ mode='play';held='';hatching=null;window.speechSynthesis?.cancel();
  app.innerHTML='<div id="play"><div id="hud"><span id="health"></span><span id="hint"></span><span id="loot"></span><div>'+mute()+'<button aria-label="Pause" onclick="pause()">Ⅱ</button></div></div>'+
  '<div id="field"><canvas id="world" width="960" height="600"></canvas><div id="msg"></div></div>'+
  '<div id="pad">'+['Up','Left','Right','Down'].map((d,i)=>'<button data-key="Arrow'+d+'" style="grid-area:'+['1/2','2/1','2/3','3/2'][i]+'">'+['▲','◀','▶','▼'][i]+'</button>').join('')+'</div><button id="puff" class="go" data-key=" ">💨 Puff</button></div>';
@@ -483,147 +882,67 @@ function resume(){
 function setHTML(sel,s){let el=document.querySelector(sel);if(el.dataset.last!==s){el.innerHTML=s;el.dataset.last=s}}
 function refresh(){
  if(mode!=='play')return;
- let hint=level.hint;
+ let hint=boss?BOSS_HINTS[boss.phase]:level.hint;
  if(island===0&&index===0&&hero.x>=6&&foes.length)hint='💨 Puff the purple blob!';
  if(island===0&&index===1&&save.opened[id(8,5)])hint='➡️ Walk across!';
  if(save.opened[roomKey()])hint='➡️ Gate open!';
- if(index===4&&save.eggs[mains[island]])hint='🗺 Pause for the map!';
+ if(index===4&&!ISLANDS[island].boss&&save.eggs[mains[island]])hint='🗺 Pause for the map!';
  setHTML('#health','❤️'.repeat(hero.hp)+'♡'.repeat(hero.max-hero.hp));
  setHTML('#hint',hint+read(hint));
- setHTML('#loot','🥚 '+islandStars(save,island+1)+'/3 💎 '+save.gems);
+ setHTML('#loot',(boss?'👑 '+'💚'.repeat(Math.max(0,4-boss.phase)):'🥚 '+islandStars(save,island+1)+'/3')+' 💎 '+save.gems);
  setHTML('#msg',message?message+read(message):'');
 }
 function say(t,time=2){message=t;until=clock+time;refresh()}
-function openGate(){
- for(const row of map)if(row.includes('='))row[row.indexOf('=')]='.';
- save.opened[roomKey()]=true;persist();win();say('⭐ Gate open!');
-}
-function wrong(){
- misses++;shake=clock+.4;sound(330);sound(260,.12);say('🤔 Try again!',1);
-}
-function stone(x,y){
- const k=x+16*y;
- if(save.opened[roomKey()])return;
- if(lit.has(k)){lit.delete(k);return}
- lit.add(k);
- const values=[...lit].map(p=>+map[Math.floor(p/16)][p%16]);
- if(sumGateOpen(values,gate.target))openGate();
- else if(values.reduce((a,b)=>a+b,0)>gate.target){lit.clear();wrong()}
-}
-function stepStone(t){
- if(save.opened[roomKey()])return;
- if(+t!==nextSkipCount(seq)){seq=[];Object.assign(hero,hero.nest);trail=[];wrong();return}
- seq.push(+t);sound(400+50*t);if(+t===gate.target)openGate();
-}
-function collect(t,x,y){
- if(t==='N'){hero.hp=hero.max;hero.nest={x,y};return}
- if(t==='R'){resetRoom();say('🌀 Back to the nest!');return}
- if(gate?.type==='skip'&&/[1-9]/.test(t))return stepStone(t);
- if(!'EeGHS'.includes(t))return;
- map[y][x]='.';sound(880);
- if(t==='H')hero.hp=Math.min(hero.max,hero.hp+1);
- if(t==='G'){save.gems++;save.taken[id(x,y)]=true}
- if(t==='S'){save.sausages[island+1]=true;win();say('🌭 Golden Sausage!',3)}
- if('Ee'.includes(t)){
-   let i=eggIndex(t);save.eggs[CARDS[i][0]]=true;
-   if(t==='E'){hero.hp=++hero.max;save.unlocked=Math.max(save.unlocked,island+2)}
-   win();card(i,true);
- }
- persist();
-}
-function move(dx,dy,sliding=false){
- if(slide&&!sliding)return;
- hero.dx=dx;hero.dy=dy;
- const x=hero.x+dx,y=hero.y+dy,t=at(x,y);
- if(x<0||x>=16){loadRoom(index+dx,dx<0);refresh();return}
- if(t==='K'){
-   if(!canPush(map,x,y,dx,dy))return;
-   if(at(x+dx,y+dy)==='O'){save.opened[id(x+dx,y+dy)]=true;persist();win();map[y+dy][x+dx]='.'}else map[y+dy][x+dx]='K';map[y][x]='.';sound(170);
- }else if(t==='='){wrong();return}
- else if(powersByTile[t]){
-   say(save.eggs[powersByTile[t]]?'💨 Puff!':'🔒 Find '+powersByTile[t]+'!',1.4);return
- }else if('#~O'.includes(t))return;
- trail.unshift({x:hero.x,y:hero.y});trail.length=Math.min(6,trail.length);
- hero.x=x;hero.y=y;
- if(t==='_'&&!sliding){
-   const end=slideOnIce(map,x,y,dx,dy);
-   if(end.x!==x||end.y!==y)slide={...end,dx,dy,wait:.09};
- }
- collect(t,x,y);contact();refresh();
-}
-function puff(){
- if(slide)return;
- const {x,y,dx,dy}=hero;
- if(gate?.type==='sum'&&/[1-9]/.test(at(x,y))){stone(x,y);sound(560);return}
- sound(440);flash={x,y,dx,dy,end:clock+.21,col:'#fff2b8',range:1};
- for(let r=1;r<=3;r++){
-   const u=x+r*dx,v=y+r*dy,t=at(u,v),effect=puffEffect(t,save.eggs);
-   flash.range=r;
-   let f=foes.find(f=>f.x===u&&f.y===v);
-   if(f){hurt(f);return}
-   if(effect){
-     flash.col=CARDS.find(c=>c[0]===effect)[1];
-     map[v][u]='.';
-     if(t===':')for(let d=1;d<3&&at(u+dx*d,v+dy*d)===':';d++)map[v+dy*d][u+dx*d]='.';
-     sound(760,.08);return
-   }
-   if(powersByTile[t]){say('🔒 Find '+powersByTile[t]+'!');return}
-   if(/[1-9]/.test(t)&&gate.type==='sum'){stone(u,v);return}
-   if('#~KO='.includes(t))break;
- }
- // Close targets are forgiving even when the player faces away.
- const f=foes.find(f=>Math.abs(f.x-x)+Math.abs(f.y-y)<=1);
- if(f)hurt(f);
-}
-function hurt(f){
- f.stun=1.8;sound(220);
- if(--f.hp===0){
-   foes.splice(foes.indexOf(f),1);
-   if(at(f.x,f.y)==='.'&&Math.random()<.3)map[f.y][f.x]='H';
+// Hatching: the egg wobbles, cracks and pops before the card appears.
+let hatching=null;
+function hatch(i){mode='hatch';held='';hatching={i,start:clock};sound(300,.3);sound(380,.6);sound(460,.9)}
+function drawHatch(){
+ const c=ctx,t=clock-hatching.start,i=hatching.i,col=CARDS[i][1];
+ if(t>1.9){hatching=null;card(i,true);return}
+ draw();
+ c.fillStyle='rgba(10,10,30,'+Math.min(.75,t)+')';c.fillRect(0,0,960,600);
+ for(let k=0;k<14;k++){const a=k/14*Math.PI*2+clock;oval(c,480+Math.cos(a)*(120+30*Math.sin(clock*3+k)),300+Math.sin(a)*(90+20*Math.sin(clock*2+k)),6,6,col)}
+ if(t<1.35){
+   const wob=Math.sin(t*30)*Math.min(.3,t*.25);
+   c.save();c.translate(480,320);c.rotate(wob);egg(c,0,0,90,col);
+   c.strokeStyle='#3a2f4f';c.lineWidth=6;c.beginPath();
+   const cracks=Math.floor(t/0.35);
+   [[-50,-10,-20,10,10,-12,40,8,60,-6]].forEach(z=>{c.moveTo(z[0],z[1]);for(let n=1;n<=Math.min(cracks,4);n++)c.lineTo(z[n*2],z[n*2+1])});
+   c.stroke();c.restore();
+   label(c,['Wobble…','Wobble…','Crack!','Crack!','Crack!'][Math.min(4,Math.floor(t/0.3))],480,470,40);
+ }else{
+   const z=(t-1.35)/.55;
+   for(let k=0;k<24;k++){const a=k/24*Math.PI*2;box(c,480+Math.cos(a)*z*260,320+Math.sin(a)*z*200,10,10,k%2?'#fff5d6':col)}
+   dragon(c,480,300,6+8*Math.min(1,z),i);
+   label(c,'✨ '+CARDS[i][0]+'! ✨',480,500,48,'#ffe36b');
  }
 }
-function hit(dx,dy){
- if(hero.inv>0||mode!=='play')return;
- const dead=hero.hp===1;
- hero=takeHit(hero);slide=null;trail=[];sound(135);
- if(dead){say('🪺 Oops! Back to the nest!');held=''}
- else if(at(hero.x+dx,hero.y+dy)==='.'&&hero.x+dx>0&&hero.x+dx<15){hero.x+=dx;hero.y+=dy}
- refresh();
+// The finale: golden trophy, every dragon you hatched dancing, and pizza.
+function victory(){
+ mode='party';held='';
+ show('party','<h1>You did it!</h1><canvas class="banner" width="480" height="260" style="width:min(94%,110vh)"></canvas><h2>King Grumble says sorry. Pizza for everyone! 🍕'+read('You did it! King Grumble says sorry. Pizza for everyone!')+'</h2><p>'+
+ go('🗺 Map','hub()')+bookBtn+'</p><small>🥚 '+Object.keys(save.eggs).length+'/15 dragons · 🌭 '+Object.keys(save.sausages).length+'/5 sausages</small>');
+ [0,.15,.3,.45,.7,.85,1].forEach((d,i)=>sound([523,659,784,1046,784,1046,1318][i],d,.3));
 }
-function contact(){
- if(foes.some(f=>!f.stun&&f.x===hero.x&&f.y===hero.y))hit(-hero.dx,-hero.dy);
-}
-function tick(dt){
- clock+=dt;hero.inv=Math.max(0,hero.inv-dt);
- if(message&&clock>until){message='';refresh()}
- if(slide){
-   const s=slide;s.wait-=dt;
-   if(s.wait<=0){s.wait=.09;move(s.dx,s.dy,true);if(hero.x===s.x&&hero.y===s.y)slide=null}
- }else if(held&&(repeat-=dt)<=0){repeat=.155;move(...dirs[held])}
- if(mode!=='play')return;
- for(const f of foes){
-   f.stun=Math.max(0,f.stun-dt);if(f.stun)continue;
-   const dx=hero.x-f.x,dy=hero.y-f.y;
-   if(f.type==='b'){
-     if((f.throwIn-=dt)<=0){
-       const horiz=Math.abs(dx)>=Math.abs(dy);
-       shots.push({x:f.x,y:f.y,dx:horiz?Math.sign(dx)||1:0,dy:horiz?0:Math.sign(dy)});f.throwIn=3;
-     }
-   }else if((f.wait-=dt)<=0){
-     f.wait=.74;
-     let [a,b]=[f.dx,0];
-     if(f.type==='s')[a,b]=Object.values(dirs)[Math.floor(Math.random()*4)];
-     else if(Math.abs(dx)+Math.abs(dy)<=3)[a,b]=Math.abs(dx)>Math.abs(dy)?[Math.sign(dx),0]:[0,Math.sign(dy)];
-     if(at(f.x+a,f.y+b)==='.'&&f.x+a>0&&f.x+a<15){f.x+=a;f.y+=b}else f.dx*=-1;
-   }
- }
- contact();
- shots=shots.filter(s=>{
-   s.x+=s.dx*dt*2.6;s.y+=s.dy*dt*2.6;
-   if('#~KOBIF:CW='.includes(at(Math.round(s.x),Math.round(s.y))))return false;
-   if(Math.hypot(hero.x-s.x,hero.y-s.y)<.65){hit(s.dx,s.dy);return false}
-   return true;
+function drawParty(){
+ const el=app.querySelector('canvas');if(!el)return;
+ const c=el.getContext('2d'),t=clock;
+ const g=c.createLinearGradient(0,0,0,260);g.addColorStop(0,'#3b3f9e');g.addColorStop(1,'#ff9f6b');box(c,0,0,480,260,g);
+ for(let k=0;k<60;k++)box(c,(k*83+t*40*(1+k%3))%480,(k*47+t*70*(1+k%2))%260,5,8,['#ffd23f','#ff5d8f','#5ce9ff','#8cff6b'][k%4]);
+ oval(c,240,232,220,30,'#2f7a4f');
+ // pizza
+ c.save();c.translate(240,170);c.rotate(t*.4);oval(c,0,0,44,44,'#e0a04a');oval(c,0,0,38,38,'#ffd75e');
+ for(let k=0;k<7;k++)oval(c,Math.cos(k*.9)*22,Math.sin(k*.9)*22,6,6,'#d2402f');c.restore();
+ // trophy
+ box(c,226,52,28,8,'#b88a1c');box(c,216,20,48,30,'#ffcf3f');box(c,234,50,12,14,'#ffcf3f');box(c,224,64,32,8,'#b88a1c');
+ label(c,'★',240,35,20,'#fff7c2');
+ const team=CARDS.map((v,i)=>i).filter(i=>save.eggs[CARDS[i][0]]);
+ team.forEach((i,n)=>{
+   const side=n%2?1:-1,row=Math.floor(n/2),x=240+side*(80+row*26),y=200-Math.abs(Math.sin(t*6+n))*16;
+   dragon(c,x,y,2.2,i,false,side>0);
  });
+ dragon(c,240,108-Math.abs(Math.sin(t*5))*10,3.2);
+ monster(c,'k',400,190,1.1);
 }
 
 // World renderer
@@ -659,6 +978,7 @@ function item(c,t,x,y){
  c.restore()
 }
 function monster(c,type,x,y,z=1){
+ if(type==='k')return king(c,x,y,z);
  c.save();c.translate(x,y);c.scale(z,z);
  const slime=type==='s',color=slime?'#ba72fa':type==='g'?'#87d83f':'#8fcaf9';
  if(slime)c.translate(0,6);
@@ -668,6 +988,33 @@ function monster(c,type,x,y,z=1){
  for(let i of [-1,1]){box(c,i*7-3,-10,6,7,'#fff');box(c,i*6-2,-9,4,5,'#231936')}
  box(c,-4,0,8,3,'#492645');if(type==='b')oval(c,14,9,9,9,'white');c.restore();
 }
+function crown(c,x,y,z){
+ c.save();c.translate(x,y);c.scale(z,z);
+ box(c,-16,-2,32,10,'#ffcf3f');for(const u of [-16,-4,8])box(c,u,-10,8,10,'#ffcf3f');
+ box(c,-3,0,6,5,'#e2405a');box(c,-13,1,4,4,'#4bc6ff');box(c,9,1,4,4,'#4bc6ff');c.restore();
+}
+function king(c,x,y,z=1){
+ c.save();c.translate(x,y);c.scale(z,z);
+ box(c,-30,-14,60,46,'#2b1f3d');box(c,-26,-10,52,38,'#6fbf3a');box(c,-22,8,44,20,'#9c2f4f');box(c,-22,8,44,5,'#ffcf3f');
+ box(c,-40,-14,14,12,'#2b1f3d');box(c,26,-14,14,12,'#2b1f3d');box(c,-38,-12,12,8,'#6fbf3a');box(c,26,-12,12,8,'#6fbf3a');
+ for(const i of [-1,1]){box(c,i*11-6,-4,12,11,'#fff');box(c,i*11-3,-1,6,7,'#231936');box(c,i*11-7,-8,14,3,'#2b1f3d')}
+ box(c,-10,12,20,4,'#2b1f3d');box(c,-7,16,4,4,'#fff');box(c,3,16,4,4,'#fff');
+ crown(c,0,-22,1.3);c.restore();
+}
+function wall(c,x,y,k,t){
+ if(island===3){
+   oval(c,x,y+20,28,9,'#2a141855');box(c,x-27,y-24,54,48,'#3d2229');box(c,x-23,y-28,46,44,'#5a3333');
+   box(c,x-17,y-22,16,10,'#76443d');box(c,x+4,y-6,12,8,'#76443d');if(k%4===0)box(c,x-6,y+4,12,4,'#ff7a2e');
+ }else if(island>=4){
+   box(c,x-30,y-30,60,60,'#4d4a8a');box(c,x-28,y-28,56,26,'#7e7ac6');box(c,x-28,y+2,26,26,'#7e7ac6');box(c,x+2,y+2,26,26,'#6f6bb8');
+   box(c,x-28,y-28,56,4,'#a7a4e8');
+ }else{
+   oval(c,x,y+19,27,9,'#164c5255');
+   tree(c,x,y-3,t==='%'?1.28:1.72,[['#258451','#359548'],['#5a96bb','#609dc7'],['#126658','#167961']][island][k%2]);
+   if(island===1)box(c,x-15,y-30,30,8,'#e2f9ff');
+ }
+ if(t==='%')label(c,'✿',x,y+4,16,'#ff9ccd');
+}
 function draw(){
  const c=ctx,base=ISLANDS[island].color;
  box(c,0,0,960,600,base);
@@ -676,11 +1023,22 @@ function draw(){
    if(k%3===0)box(c,x-30,y-30,60,60,'#ffffff0c');
    box(c,x-20+k*2,y+10,4,6,'#143e4626');box(c,x-14+k*2,y+8,4,5,'#143e4626');
    if(k===3)label(c,'✿',x+12,y-14,15,'#fff2b2');
-   if(t==='#'||t==='%'){
-     oval(c,x,y+19,27,9,'#164c5255');
-     tree(c,x,y-3,t==='%'?1.28:1.72,[['#258451','#359548'],['#5a96bb','#609dc7'],['#126658','#167961']][island][k%2]);
-     if(island===1)box(c,x-15,y-30,30,8,'#e2f9ff');
-     if(t==='%')label(c,'✿',x,y+4,16,'#ff9ccd');
+   if(t==='#'||t==='%')wall(c,x,y,k,t);
+   if(t==='L'){
+     box(c,x-30,y-30,60,60,'#c2361f');box(c,x-30,y-30,60,60,'rgba(255,170,40,'+(.35+.2*Math.sin(clock*2+k))+')');
+     box(c,x-20+bob*2,y-12,18,5,'#ffd34a');box(c,x+2-bob,y+10,14,4,'#ff8a2a');
+   }
+   if(t==='^'){
+     box(c,x-30,y-30,60,60,'#8fd3ff');oval(c,x-10+bob*2,y+8,18,8,'#ffffffcc');oval(c,x+14-bob,y-14,12,6,'#ffffffaa');
+   }
+   if(t==='C'){
+     box(c,x-27,y-27,54,54,'#5b4a42');box(c,x-24,y-24,48,46,'#a2846d');box(c,x-24,y-24,48,8,'#c8a98e');
+     c.strokeStyle='#3b2c26';c.lineWidth=4;c.beginPath();c.moveTo(x-12,y-24);c.lineTo(x-2,y-6);c.lineTo(x-14,y+6);c.moveTo(x-2,y-6);c.lineTo(x+14,y+2);c.lineTo(x+8,y+20);c.stroke();
+   }
+   if(t==='W'||t==='w'){
+     box(c,x-6,y-2,12,30,'#5d5a9e');oval(c,x,y-6,8,8,'#ffcf3f');
+     c.save();c.translate(x,y-6);if(t==='w')c.rotate(clock*12);
+     for(let n=0;n<4;n++){c.rotate(Math.PI/2);box(c,2,-6,22,12,t==='w'?'#e8fbff':'#bfe8ff')}c.restore();
    }
    if(t==='~'){box(c,x-30,y-30,60,60,'#248dc2');box(c,x-22+bob,y-9,23,4,'#66daee');box(c,x,y+12,14,4,'#6bc9f2')}
    if(t==='_'||t==='I'){
@@ -692,39 +1050,50 @@ function draw(){
    }
    if('NRSFHBG'.includes(t))item(c,t,x,y+bob);
    if('Ee'.includes(t)){oval(c,x,y,27,27,'#ffed7388');egg(c,x,y+bob,t==='E'?26:19,CARDS[eggIndex(t)][1])}
-   if(/[1-9]/.test(t)){
-     const on=lit.has(i+16*j)||seq.includes(+t);
-     oval(c,x,y+4,25,24,'#2e3554');oval(c,x,y,24,23,on?'#ffce3f':'#f9f5de');label(c,t,x,y,29,'#252d4b');
+   if(isStone(t)){
+     const v=stoneValue(t,level.values),on=lit.has(i+16*j)||seq.includes(v);
+     oval(c,x,y+4,25,24,'#2e3554');oval(c,x,y,24,23,on?'#ffce3f':'#f9f5de');label(c,v,x,y,v>9?24:29,'#252d4b');
    }
    if(t==='='){
      const a=x+(shake>clock?Math.sin(clock*65)*7:0);
      box(c,a-29,y-31,58,62,'#40233c');for(let n=-2;n<=2;n++)box(c,a+n*11-3,y-29,6,58,'#ce8347');
-     oval(c,a,y,22,22,'#fcd563');label(c,gate.target,a,y,29,'#41203e');
+     oval(c,a,y,22,22,'#fcd563');label(c,gate.type==='gems'?'💎':gate.target,a,y,gate.type==='gems'?24:gate.target>9?24:29,'#41203e');
    }
+ }
+ for(const r of rafts){
+   const x=r.x*60+30,y=r.y*60+30;
+   box(c,x-27,y-22,54,48,'#2a1d1d');box(c,x-25,y-24,50,42,'#7b6a63');box(c,x-25,y-24,50,8,'#a8968c');
+   label(c,r.dx?'⇆':'⇅',x,y-2,24,'#ffe9c4');
  }
  if(gate&&!save.opened[roomKey()]){
-   const sum=gate.type==='sum',nums=[...lit].map(p=>+map[Math.floor(p/16)][p%16]);
-   box(c,210,3,540,54,'#172140');
-   label(c,sum?(nums.join(' + ')||'0')+' → '+gate.target:seq.join('  ')+'   ?   →  8',340,29,24);
-   for(let i=0;i<(sum?gate.target:8);i++){
-     const x=505+(i%5)*22,y=19+Math.floor(i/5)*21;
-     oval(c,x,y,8,8,i<(sum?nums.reduce((a,b)=>a+b,0):seq.at(-1)||0)?'#ffcf42':'#64748f');
+   const type=gate.type,nums=[...lit].map(p=>valueAt(p%16,Math.floor(p/16)));
+   const have=type==='sum'?nums.reduce((a,b)=>a+b,0):type==='gems'?Math.min(save.gems,gate.target):seq.at(-1)||0;
+   box(c,190,3,580,54,'#172140');
+   label(c,type==='sum'?(nums.join(' + ')||'0')+' → '+gate.target:type==='gems'?'💎 '+Math.min(save.gems,gate.target)+' / '+gate.target:(seq.join(' ')||'')+'  ?  → '+gate.target,330,29,24);
+   // Dots in rows of five (or tens of groups of five) so counting in 5s and 10s is easy.
+   const per=gate.target>10?5:1,n=Math.ceil(gate.target/per);
+   for(let i=0;i<n;i++){
+     const x=470+(i%5)*22,y=19+Math.floor(i/5)*21;
+     oval(c,x,y,per>1?9:8,per>1?9:8,i<Math.floor(have/per)?'#ffcf42':'#64748f');
+     if(per>1)label(c,per,x,y,11,'#172140');
    }
-   if(misses>=2){
-     if(sum&&gate.target===10){
-       for(let k=0;k<10;k++)oval(c,645+k%5*19,19+Math.floor(k/5)*21,7,7,k<4?'#ff9447':'#7fead6');
-       label(c,'4 + 6',807,30,28);
-     }else label(c,sum?'● ● ●':'•• '+nextSkipCount(seq),686,30,24,'#ffed70');
+   if(misses>=2&&type!=='gems'){
+     if(type==='sum'){
+       const vals=[];map.forEach(r=>r.forEach(t=>{if(isStone(t))vals.push(stoneValue(t,level.values))}));
+       const pick=sumHint(vals,gate.target);
+       if(pick)label(c,pick.join(' + ')+' = '+gate.target,660,30,26,'#ffed70');
+     }else label(c,'Next: '+nextSkipCount(seq,gate.step),660,30,26,'#ffed70');
    }
  }
- if(index<4)label(c,'➜',926+4*Math.sin(clock*4),330,45,'#fff');
+ const rooms=ISLANDS[island].rooms.length;
+ if(index<rooms-1)label(c,'➜',926+4*Math.sin(clock*4),330,45,'#fff');
  if(index>0)label(c,'⬅',29,330,37);
- label(c,(index+1)+' / 5',473,574,23);
+ if(rooms>1)label(c,(index+1)+' / '+rooms,473,574,23);
  for(const f of foes){
-   monster(c,f.type,f.x*60+30,f.y*60+30+3*Math.sin(clock*4));
+   monster(c,f.type,f.x*60+30+(f.type==='k'&&f.stun?Math.sin(clock*40)*4:0),f.y*60+30+3*Math.sin(clock*4),f.type==='k'?1.05:1);
    if(f.stun||f.throwIn<.6)label(c,f.stun?'★':'!',f.x*60+30,f.y*60,20);
  }
- for(const s of shots){oval(c,30+s.x*60,30+s.y*60,13,13,'#3883c5');oval(c,30+s.x*60,30+s.y*60,10,10,'white')}
+ for(const s of shots){const col=s.goo?['#4b1f63','#b45cff']:['#3883c5','white'];oval(c,30+s.x*60,30+s.y*60,s.goo?16:13,s.goo?16:13,col[0]);oval(c,30+s.x*60,30+s.y*60,s.goo?12:10,s.goo?12:10,col[1])}
  Object.keys(save.eggs).slice(-3).forEach((name,n)=>{
    const p=trail[n*2];if(p)dragon(c,p.x*60+30,p.y*60+46+3*Math.sin(clock*5+n),1.7,CARDS.findIndex(v=>v[0]===name))
  });
@@ -733,8 +1102,10 @@ function draw(){
  c.globalAlpha=hero.inv>0&&Math.sin(clock*23)>0?.55:1;
  dragon(c,X,Y-3+2*Math.sin(clock*5),3,-1,false,dx<0);c.globalAlpha=1;
  label(c,dx?(dx>0?'▶':'◀'):(dy>0?'▼':'▲'),X+dx*31,Y+dy*30,16,'#25213d');
- if(/[1-9]/.test(at(x,y))) {
-   oval(c,X,Y-33,16,16,'#242346');label(c,at(x,y),X,Y-33,22,'#ffe076');
+ if(isStone(at(x,y))) {
+   oval(c,X,Y-33,16,16,'#242346');label(c,valueAt(x,y),X,Y-33,20,'#ffe076');
+ }else if(!slide&&puffTarget()){
+   const b=Math.sin(clock*6)*3;oval(c,X+26,Y-34+b,15,13,'#ffffffe0');label(c,'💨',X+26,Y-34+b,16);
  }
  if(flash&&flash.end>clock){
    const f=flash;
@@ -777,7 +1148,10 @@ window.addEventListener('blur',()=>{held=''});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 let previous=0;
 function frame(t){
- if(mode==='play'){tick(Math.min(.08,(t-previous)/1000));if(mode==='play')draw()}
+ const dt=Math.min(.08,(t-previous)/1000);
+ if(mode==='play'){tick(dt);if(mode==='play')draw()}
+ else if(mode==='hatch'){clock+=dt;drawHatch()}
+ else if(mode==='party'){clock+=dt;drawParty()}
  previous=t;requestAnimationFrame(frame);
 }
 title();requestAnimationFrame(frame);
