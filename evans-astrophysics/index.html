@@ -60,9 +60,6 @@ h2{font-weight:500;font-size:clamp(31px,4vw,42px);letter-spacing:-.045em}
 dialog p{font-size:17px;margin:18px 0;color:#d3dae3}
 dialog a{display:inline-block;color:var(--gold);margin-top:20px}
 small{display:block;line-height:1.5;color:#aeb5c0}
-#viewer{width:100vw;max-width:none;height:100dvh;max-height:none;padding:0;border:none;border-radius:0;background:black;overflow:hidden}
-#viewer img{width:100%;height:100%;object-fit:contain;touch-action:none;cursor:zoom-in}
-#viewer .controls{position:absolute;bottom:20px;left:50%;transform:translateX(-50%)}
 @media(max-width:980px){
 header{flex-wrap:wrap;height:auto;padding-top:18px;gap:6px}
 nav{order:3;width:100%;justify-content:center;height:52px}
@@ -89,26 +86,41 @@ dialog{padding:24px}
 @media(max-width:355px){.brand{font-size:15px}.brand svg{width:26px}header{gap:3px}#more{padding:14px 12px}}
 @media(prefers-reduced-motion:no-preference){#sky{animation:drift 24s ease-out forwards}@keyframes drift{to{transform:scale(1.055)}}}
 </style>
+<link rel="stylesheet" href="observatory.css">
 <body>
 <main>
 <img id="sky" src="1.webp" alt=""><div id="shade"></div>
 <header>
 <div class="brand"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15"/><ellipse cx="24" cy="24" rx="25" ry="7" transform="rotate(-35 24 24)"/><path d="M38 2v8m-4-4h8"/></svg>Evan’s Astrophysics</div>
 <nav aria-label="Filter by telescope"><button>All views</button><button>Hubble</button><button>James Webb</button><button>Roman</button></nav>
-<div class="controls"><button id="prompt" aria-label="The prompt"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg><span>The prompt</span></button>
+<div class="controls"><button id="log" aria-label="Observation log" title="Observation log">Logbook</button><button id="prompt" aria-label="The prompt"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg><span>The prompt</span></button>
 <button class="circle" id="expand" aria-label="View full image and zoom" title="View full image and zoom"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button></div>
 </header>
 <div class="row">
 <article aria-live="polite"><div id="tag" class="label"></div><h1></h1><p id="desc"></p>
-<button id="more">Explore image <svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></article>
+<button id="tour">Start tour</button><button id="more">Notes <svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></article>
 <div class="controls" id="pager"><div id="count"></div><button class="circle" id="prev" aria-label="Previous image"><svg viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8"/></svg></button><button class="circle" id="next" aria-label="Next image"><svg viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></svg></button></div>
 </div>
 <div id="strip" aria-label="Photographs"></div>
 </main>
 <dialog id="info" aria-labelledby="heading"><button class="circle close" aria-label="Close">✕</button><div id="notes"></div></dialog>
-<dialog id="viewer" aria-label="Image viewer"><img id="large" draggable="false" alt=""><button class="circle close" aria-label="Close viewer">✕</button><div class="controls"><button class="circle" id="minus" aria-label="Zoom out">−</button><button class="circle" id="reset" aria-label="Reset zoom">1×</button><button class="circle" id="plus" aria-label="Zoom in">+</button></div></dialog>
+<dialog id="scope" aria-label="Interactive observatory">
+<div class="top"><div><strong id="object"></strong><small id="resolution"></small></div>
+<button id="music" aria-pressed="false" title="Ambient music" aria-label="Ambient music">♫</button>
+<button id="voice" aria-pressed="false" title="Read aloud" aria-label="Read aloud"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
+<button id="clean" aria-label="Toggle unobstructed view" title="Hide or show controls">⛶</button>
+<button class="close" aria-label="Exit observatory">✕</button></div>
+<div id="stage"><div id="plane"><img id="baseImage" draggable="false"><div id="tiles"></div><div id="marks"></div></div>
+<button id="map" aria-label="Navigate image"><img id="mini" alt=""><i id="region"></i></button>
+<div id="magnification"><button id="minus" aria-label="Zoom out">−</button><button id="power" title="Reset view"></button><button id="plus" aria-label="Zoom in">+</button></div><div id="scale"></div></div>
+<section id="deck"><div id="progress"></div><div id="where" class="label"></div>
+<h2 id="topic"></h2><p id="story"></p>
+<div class="transport"><button id="back" aria-label="Previous stop">←</button><button id="play">▶ Play</button><button id="forward" aria-label="Next stop">→</button><button id="science">Science lab</button></div>
+</section>
+</dialog>
+<dialog id="lab" aria-label="Observatory notebook"><button class="circle close" aria-label="Close notebook">✕</button><div id="labBody"></div></dialog>
 <script>
-const $=s=>document.querySelector(s), info=$('#info'), viewer=$('#viewer'), big=$('#large'), strip=$('#strip')
+const $=s=>document.querySelector(s), info=$('#info'), strip=$('#strip')
 const W='James Webb',H='Hubble',R='Roman'
 const photos=[
 [1,W,'NGC 3324','Cosmic Cliffs','A wall of gas and dust rises seven light-years high. Young stars just beyond the frame are slowly carving it away.','Follow the bright rim where the blue meets the rust. Ultraviolet light heats gas at the surface of the cloud until it streams away. That mist rising above the ridge is the cloud evaporating.','A light signal takes seven years to climb the tallest peak. Allow fourteen if you’d like a reply.'],
@@ -164,37 +176,17 @@ function notes(label,heading,html){
  info.showModal()
  info.scrollTop=0
 }
-$('#prompt').onclick=()=>notes('One voice note',document.title,'<p>Evan, you get three space telescopes and ten views of the universe. I got to skip typing.</p><p>Swipe or use the arrow keys to travel. Tap the expand icon to see the entire frame, then zoom and drag to explore. Try comparing Webb’s Cosmic Cliffs with Roman’s sweep of Carina.</p><small>All images come from NASA and its partners. Colours can represent wavelengths invisible to human eyes. See each image for credits and the original release.</small>')
+$('#prompt').onclick=()=>notes('One voice note',document.title,'<p>Evan, you get three space telescopes and ten views of the universe. I got to skip typing.</p><p>Swipe or use the arrow keys to travel. Start a guided tour or tap expand to explore at your own pace. Pinch or drag, tap numbered markers and open the science lab. Tap the star or Logbook for progress. Audio is optional. Try comparing Webb’s Cosmic Cliffs with Roman’s sweep of Carina.</p><small>The original gallery grew from one voice note. The observatory was an encore. Roman’s full Carina view streams tiles from STScI. All images come from NASA and its partners. Colours can represent wavelengths invisible to human eyes. See each image for credits and the original release.</small>')
 $('#more').onclick=()=>{
  const [id,t,ref,title,desc,story,detail]=active
  const credit=t===R?roman[id-11]:t===H?'NASA, '+(id===8?'ESA, ':'')+'Hubble Heritage Team (STScI/AURA)':'NASA, ESA, CSA, STScI'+(id===3?' · Processing by Joseph DePasquale, Anton Koekemoer and Alyssa Pagan':'')
- notes(t+' / '+ref,title,'<p>'+story+'</p><p>'+detail+'</p><small>'+credit+'</small><a target="_blank" rel="noopener" href="'+(sources[id-1]||'https://www.nasa.gov/news-release/nasa-releases-first-images-from-nancy-grace-roman-space-telescope/')+'">Original NASA release ↗</a><br><button id="moreZoom" style="margin-top:22px">View full image ⤢</button>')
+ notes(t+' / '+ref,title,'<p>'+story+'</p><p>'+detail+'</p><small>'+credit+'</small><a target="_blank" rel="noopener" href="'+(sources[id-1]||'https://www.nasa.gov/news-release/nasa-releases-first-images-from-nancy-grace-roman-space-telescope/')+'">Original NASA release ↗</a><br><button id="moreZoom" style="margin-top:22px">Explore image ⤢</button>')
  $('#moreZoom').onclick=()=>{info.close();openView()}
 }
-document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.parentElement.close())
+document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.closest('dialog').close())
 info.onclick=e=>{if(e.target===info){const r=info.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)info.close()}}
-let z=1,x=0,y=0,drag
-function zoom(v){
- z=Math.max(1,Math.min(6,v))
- const limit=(a,b)=>Math.min(b,Math.max(-b,a))
- x=limit(x,innerWidth*(z-1)/2);y=limit(y,innerHeight*(z-1)/2)
- big.style.transform='translate('+x+'px,'+y+'px) scale('+z+')'
- big.style.cursor=z>1?'grab':'zoom-in'
- $('#reset').textContent=z+'×'
-}
-function openView(){
- big.src=active[0]+'.webp';big.alt=$('#sky').alt;viewer.showModal();zoom(1)
-}
-$('#expand').onclick=openView
-$('#plus').onclick=()=>zoom(z+1)
-$('#minus').onclick=()=>zoom(z-1)
-$('#reset').onclick=()=>zoom(1)
-big.onpointerdown=e=>{big.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,x,y]}
-big.onpointermove=e=>{if(drag){x=drag[2]+e.clientX-drag[0];y=drag[3]+e.clientY-drag[1];zoom(z)}}
-big.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<6)zoom(z===1?2:1);drag=null}
-big.onpointercancel=()=>drag=null
 document.onkeydown=e=>{
- if(info.open||viewer.open||e.altKey||e.metaKey)return
+ if(info.open||$('#scope').open||$('#lab').open||e.altKey||e.metaKey)return
  if(e.key==='ArrowRight')show(index+1)
  if(e.key==='ArrowLeft')show(index-1)
 }
@@ -207,4 +199,5 @@ $('main').ontouchend=e=>{
  start=null
 }
 </script>
+<script src="observatory.js"></script>
 </body></html>
