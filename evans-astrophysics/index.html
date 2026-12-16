@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>I made this page from a single prompt which was just me talking to my phone</title>
+<meta name="theme-color" content="#05070b">
+<link rel="preload" as="image" href="1.webp">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#ffca87;--line:#ffffff50;--pad:5vw;font:16px Arial,Helvetica,sans-serif}
+body{margin:0;background:#040609;color:white}
+main{height:100svh;min-height:630px;position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;padding:0 var(--pad)}
+#sky,#shade{position:absolute;inset:0;height:100%;width:100%;object-fit:cover;z-index:-2}
+#shade{background:linear-gradient(180deg,#02040abc,transparent 24%,transparent 40%,#030509aa 73%,#040609 100%),radial-gradient(ellipse at bottom left,#020509bd,transparent 64%);z-index:-1}
+button,a{color:inherit;font:inherit;text-decoration:none}
+button{display:inline-flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;background:none;border:0;padding:0}
+button:hover,a:hover{color:var(--gold)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+header,nav,.row,.controls,.brand,#strip{display:flex;align-items:center}
+header,.row{justify-content:space-between}
+header{height:96px;gap:18px;border-bottom:1px solid #ffffff30}
+.brand{gap:12px;font-size:20px;letter-spacing:-.7px;font-weight:600}
+.brand svg{color:var(--gold);width:44px;height:44px}
+nav{gap:28px;height:100%}
+nav button{height:100%;position:relative;color:#ffffffcb;font-size:14px;font-weight:500}
+nav [aria-pressed=true]{color:white}
+nav [aria-pressed=true]:after{content:"";position:absolute;bottom:-1px;height:2px;width:100%;background:var(--gold)}
+.controls{gap:12px}
+.circle,#prompt{height:46px;border:1px solid var(--line);border-radius:40px;background:#07091045;backdrop-filter:blur(10px)}
+.circle{width:46px}
+#prompt{padding:0 17px;font-size:14px}
+#prompt svg{color:var(--gold);width:17px}
+.circle:hover,#prompt:hover{border-color:var(--gold);background:#10111790}
+.row{margin-top:auto;align-items:flex-end;gap:20px;padding:45px 0 clamp(26px,5vh,60px)}
+article{max-width:760px}
+.label,#count{font:600 12px/1.5 'Courier New',monospace;letter-spacing:2px;text-transform:uppercase}
+.label{display:flex;align-items:center;color:var(--gold);gap:13px}
+.label:before{content:"";width:34px;background:currentColor;height:1px}
+h1,h2,p{margin:0;text-wrap:pretty}
+h1{font-size:clamp(56px,7.6vw,132px);font-weight:500;line-height:1.02;letter-spacing:-.065em;margin:14px 0 18px}
+h1.long{font-size:clamp(48px,6vw,98px)}
+p{line-height:1.55;font-size:clamp(17px,1.32vw,22px);max-width:32em;color:#f2f3f7}
+#more{margin-top:24px;font-weight:600;border-radius:40px;background:var(--gold);color:#17110c;padding:15px 23px;font-size:15px;gap:18px}
+#more:hover{background:#ffe1b9}
+#more svg{width:18px;height:18px;stroke-width:2}
+#count{margin-right:12px;white-space:nowrap;font-size:14px}
+#count span{color:#b5b9c2}
+#pager .circle{height:54px;width:54px}
+#strip{gap:1vw;padding:6px 4px max(4vh,22px);overflow:auto;scrollbar-width:none}
+#strip button{position:relative;overflow:hidden;flex:0 0 calc(9.1% - 1px);aspect-ratio:1.62;border-radius:9px;opacity:.64}
+#strip button:hover,#strip [aria-current=true]{opacity:1}
+#strip [aria-current=true]{outline:2px solid var(--gold);outline-offset:3px}
+#strip i{position:absolute;aspect-ratio:20/13;background:url(thumbs.webp) 0 center/1000% auto;width:var(--w);flex:none}
+dialog{width:min(550px,94vw);background:#10141bf7;padding:34px;border:1px solid #ffffff35;border-radius:22px;max-height:90svh;color:white}
+dialog::backdrop{background:#010409ae;backdrop-filter:blur(9px)}
+.close{position:absolute;top:14px;right:14px}
+dialog .label{margin:7px 42px 24px 0;font-size:11px}
+h2{font-weight:500;font-size:clamp(31px,4vw,42px);letter-spacing:-.045em}
+dialog p{font-size:17px;margin:18px 0;color:#d3dae3}
+dialog a{display:inline-block;color:var(--gold);margin-top:20px}
+small{display:block;line-height:1.5;color:#aeb5c0}
+#viewer{width:100vw;max-width:none;height:100dvh;max-height:none;padding:0;border:none;border-radius:0;background:black;overflow:hidden}
+#viewer img{width:100%;height:100%;object-fit:contain;touch-action:none;cursor:zoom-in}
+#viewer .controls{position:absolute;bottom:20px;left:50%;transform:translateX(-50%)}
+@media(max-width:980px){
+header{flex-wrap:wrap;height:auto;padding-top:18px;gap:6px}
+nav{order:3;width:100%;justify-content:center;height:52px}
+#strip{gap:12px}#strip button{flex-basis:104px}
+#pager .circle{width:44px;height:44px}
+}
+@media(max-width:700px){
+:root{--pad:6vw}
+main{min-height:650px}
+.brand{font-size:17px;gap:6px}.brand svg{width:33px}
+#prompt span{display:none}#prompt,.circle{width:41px;height:41px;padding:0}
+.controls{gap:8px}nav{justify-content:space-between;gap:8px;height:46px}nav button{font-size:13px}
+#shade{background:linear-gradient(#040710c7,transparent 32%,#04060915 40%,#040609e0 74%,#040609)}
+.row{display:block;position:relative;padding-bottom:24px}
+.label{font-size:10px;letter-spacing:1.4px;gap:8px}.label:before{width:20px}
+h1,h1.long{font-size:clamp(38px,11.8vw,65px);margin:12px 0}
+p{font-size:16px}
+#pager{position:static}#pager button{position:absolute;bottom:calc(max(4vh,22px) + 84px);right:var(--pad)}#pager #prev{right:calc(var(--pad) + 52px)}.row{position:static}
+#count{position:absolute;top:138px;right:var(--pad);margin:0;font-size:11px;text-shadow:0 1px 5px black}
+#more{font-size:14px;padding:14px 17px;gap:9px}
+#strip button{flex-basis:85px}
+dialog{padding:24px}
+}
+@media(max-width:355px){.brand{font-size:15px}.brand svg{width:26px}header{gap:3px}#more{padding:14px 12px}}
+@media(prefers-reduced-motion:no-preference){#sky{animation:drift 24s ease-out forwards}@keyframes drift{to{transform:scale(1.055)}}}
+</style>
+<body>
+<main>
+<img id="sky" src="1.webp" alt=""><div id="shade"></div>
+<header>
+<div class="brand"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15"/><ellipse cx="24" cy="24" rx="25" ry="7" transform="rotate(-35 24 24)"/><path d="M38 2v8m-4-4h8"/></svg>Evan’s Astrophysics</div>
+<nav aria-label="Filter by telescope"><button>All views</button><button>Hubble</button><button>James Webb</button><button>Roman</button></nav>
+<div class="controls"><button id="prompt" aria-label="The prompt"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg><span>The prompt</span></button>
+<button class="circle" id="expand" aria-label="View full image and zoom" title="View full image and zoom"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button></div>
+</header>
+<div class="row">
+<article aria-live="polite"><div id="tag" class="label"></div><h1></h1><p id="desc"></p>
+<button id="more">Explore image <svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></article>
+<div class="controls" id="pager"><div id="count"></div><button class="circle" id="prev" aria-label="Previous image"><svg viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8"/></svg></button><button class="circle" id="next" aria-label="Next image"><svg viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></svg></button></div>
+</div>
+<div id="strip" aria-label="Photographs"></div>
+</main>
+<dialog id="info" aria-labelledby="heading"><button class="circle close" aria-label="Close">✕</button><div id="notes"></div></dialog>
+<dialog id="viewer" aria-label="Image viewer"><img id="large" draggable="false" alt=""><button class="circle close" aria-label="Close viewer">✕</button><div class="controls"><button class="circle" id="minus" aria-label="Zoom out">−</button><button class="circle" id="reset" aria-label="Reset zoom">1×</button><button class="circle" id="plus" aria-label="Zoom in">+</button></div></dialog>
+<script>
+const $=s=>document.querySelector(s), info=$('#info'), viewer=$('#viewer'), big=$('#large'), strip=$('#strip')
+const W='James Webb',H='Hubble',R='Roman'
+const photos=[
+[1,W,'NGC 3324','Cosmic Cliffs','A wall of gas and dust rises seven light-years high. Young stars just beyond the frame are slowly carving it away.','Follow the bright rim where the blue meets the rust. Ultraviolet light heats gas at the surface of the cloud until it streams away. That mist rising above the ridge is the cloud evaporating.','A light signal takes seven years to climb the tallest peak. Allow fourteen if you’d like a reply.'],
+[9,H,'M104','Sombrero Galaxy','A brilliant bulge of stars glows above a razor-thin line. We’re looking almost edge-on through a galaxy’s dusty disc.','Trace the dark band towards either end. The curve gives away the slight tilt of the disc. Dust along the near side absorbs and scatters the light from stars behind it.','Try tilting a dinner plate until you can just see the top. You’ve built a remarkably accurate model of the viewing angle.'],
+[11,R,'Carina complex','Carina in Colour','Roman assembled a billion-pixel mosaic in nine hours. This crop shows Gum 31, the bubble whose edge Webb reveals in the Cosmic Cliffs.','Look for dark filaments cutting across the star field. Infrared light can travel through more dust than visible light, but the densest knots still leave a silhouette.','Roman and Hubble both have 2.4-metre primary mirrors. Roman’s huge detector array gives it a much wider field of view. Aperture and sky coverage are different things.'],
+[2,W,'NGC 3132','Southern Ring','A dying star has shed its outer layers. Ripples in the expanding gas preserve a history of its final acts.','Start at the bright centre and count the arcs outwards. Each shell records material lost by the star. The outer layers left earlier and have travelled farther.','The bright star steals the show. Its much fainter companion, now a white dwarf, did the work of making the nebula.'],
+[8,H,'NGC 7635','Bubble Nebula','One massive star is blowing a bubble seven light-years across. Its wind sweeps the surrounding gas into a luminous shell.','Find the bright star towards the upper left inside the bubble. The wind expands less easily into dense gas, leaving the star offset from the apparent centre.','Why is the rim so bright? A sightline skimming the edge passes through more of the thin glowing shell than one aimed straight through the middle.'],
+[12,R,'NGC 1316','Fornax A','Faint shells of stars surround a bright galaxy. Roman caught the whole neighbourhood in one frame, some 65 million light-years away.','Look just left of the smooth central glow for the smaller spiral NGC 1317. Now trace the ghostly arcs farther out around Fornax A. Those shells are clues to past mergers.','When a smaller galaxy breaks up, stars on similar orbits slow down and bunch together near their farthest point. That pile-up can appear as a sharp arc.'],
+[3,W,'M16','Pillars of Creation','Inside these dusty towers, gravity is gathering cold gas into new stars. Webb sees through parts of the dust in near-infrared light.','Open the full portrait and inspect the tips of the pillars. The red, wavy features are clues to jets from newborn stars colliding with the gas around them.','Where are the background galaxies? There’s still enough material in the Milky Way along this line of sight to hide much of the universe beyond.'],
+[13,R,'LMC','Large Magellanic Cloud','Roman captured 10 to 15 million stars across its survey of this neighbouring galaxy. This crop gives you a fighting chance of counting them.','Find a dense knot of stars, then compare it with an equal patch nearby. A cluster stands out as an excess above a crowded background.','Eight filters and about 28 hours of imaging produced 2.5 terabytes of data. This started as a calibration target.'],
+[10,W,'SMACS 0723','First Deep Field','A massive galaxy cluster bends the light of more distant galaxies. The stretched orange arcs are gravity’s handiwork.','Trace several arcs around the centre. The cluster warps spacetime, changing the paths light takes towards us. One background galaxy can even appear in several places.','The bright spikes give away foreground stars in our own galaxy. Their shape comes from Webb’s mirror segments and support struts.'],
+[14,R,'M42','Orion Nebula','Eight Roman fields come together in this portrait of a star factory in Orion’s sword. The light travelled about 1,500 years to get here.','Look from the bright core out towards the dark lanes. Hot young stars ionise the surrounding gas. Dense clouds screen the glow and hide still-forming stars.','On a clear winter night, look below the three stars of Orion’s belt. The fuzzy patch in the sword is this very nebula.']
+]
+const sources=["https://science.nasa.gov/asset/webb/cosmic-cliffs-in-the-carina-nebula-nircam-image/","https://science.nasa.gov/asset/webb/southern-ring-nebula-nircam-image/","https://science.nasa.gov/asset/webb/pillars-of-creation-nircam-image/",null,null,null,null,"https://science.nasa.gov/asset/hubble/bubble-nebula-ngc-7635/","https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-104/","https://science.nasa.gov/asset/webb/webbs-first-deep-field-nircam-image/"]
+const roman=["NASA, STScI, Caltech/IPAC; Image Processing: Joseph DePasquale (STScI), Alyssa Pagan (STScI), Robert Hurt (Caltech/IPAC), Dario Fadda (STScI), Maxime Rizzo (NASA Goddard)","NASA, STScI, Caltech/IPAC; Image Processing: Alyssa Pagan (STScI), Joseph DePasquale (STScI), Robert Hurt (Caltech/IPAC), Dario Fadda (STScI), Maxime Rizzo (NASA Goddard)","NASA, STScI, Caltech/IPAC; Image Processing: Alyssa Pagan (STScI), Joseph DePasquale (STScI), Robert Hurt (Caltech/IPAC), Dario Fadda (STScI), Maxime Rizzo (NASA Goddard)","NASA, STScI, Caltech/IPAC; Image Processing: Joseph DePasquale (STScI), Robert Hurt (Caltech/IPAC), Alyssa Pagan (STScI), Dario Fadda (STScI), Maxime Rizzo (NASA Goddard)"]
+let list=photos,index=0,active
+const pad=n=>('0'+n).slice(-2)
+function show(i){
+ index=(i+list.length)%list.length
+ active=list[index]
+ const [id,t,ref,title,desc]=active
+ $('#sky').src=id+'.webp'
+ $('#sky').alt=title+' as seen by '+t
+ $('#tag').textContent=t+'  /  '+ref
+ $('h1').textContent=title
+ $('h1').className=title.length>14?'long':''
+ $('#desc').textContent=desc
+ $('#count').innerHTML=pad(index+1)+' <span>/ '+pad(list.length)+'</span>'
+ Array.from(strip.children).forEach((b,k)=>b.setAttribute('aria-current',k===index))
+ const b=strip.children[index]
+ strip.scrollLeft=b.offsetLeft-strip.offsetLeft-strip.clientWidth/2+b.clientWidth/2
+}
+const tabs=Array.from(document.querySelectorAll('nav button'))
+tabs.forEach((tab,i)=>tab.onclick=()=>{
+ tabs.forEach(t=>t.setAttribute('aria-pressed',t===tab))
+ list=photos.filter(p=>!i||p[1]===tab.textContent)
+ strip.replaceChildren()
+ list.forEach((p,k)=>{
+  const n=photos.indexOf(p),b=document.createElement('button')
+  b.title=p[3]+' · '+p[1]
+  b.setAttribute('aria-label',b.title)
+  b.innerHTML='<i style="--w:'+([115,115,115,150,151,115,270,115,163,115][n])+'%;background-position-x:'+n*100/9+'%"></i>'
+  b.onclick=()=>show(k)
+  strip.append(b)
+ })
+ show(0)
+})
+tabs[0].click()
+$('#prev').onclick=()=>show(index-1)
+$('#next').onclick=()=>show(index+1)
+function notes(label,heading,html){
+ $('#notes').innerHTML='<div class="label">'+label+'</div><h2 id="heading">'+heading+'</h2>'+html
+ info.showModal()
+ info.scrollTop=0
+}
+$('#prompt').onclick=()=>notes('One voice note',document.title,'<p>Evan, you get three space telescopes and ten views of the universe. I got to skip typing.</p><p>Swipe or use the arrow keys to travel. Tap the expand icon to see the entire frame, then zoom and drag to explore. Try comparing Webb’s Cosmic Cliffs with Roman’s sweep of Carina.</p><small>All images come from NASA and its partners. Colours can represent wavelengths invisible to human eyes. See each image for credits and the original release.</small>')
+$('#more').onclick=()=>{
+ const [id,t,ref,title,desc,story,detail]=active
+ const credit=t===R?roman[id-11]:t===H?'NASA, '+(id===8?'ESA, ':'')+'Hubble Heritage Team (STScI/AURA)':'NASA, ESA, CSA, STScI'+(id===3?' · Processing by Joseph DePasquale, Anton Koekemoer and Alyssa Pagan':'')
+ notes(t+' / '+ref,title,'<p>'+story+'</p><p>'+detail+'</p><small>'+credit+'</small><a target="_blank" rel="noopener" href="'+(sources[id-1]||'https://www.nasa.gov/news-release/nasa-releases-first-images-from-nancy-grace-roman-space-telescope/')+'">Original NASA release ↗</a><br><button id="moreZoom" style="margin-top:22px">View full image ⤢</button>')
+ $('#moreZoom').onclick=()=>{info.close();openView()}
+}
+document.querySelectorAll('.close').forEach(b=>b.onclick=()=>b.parentElement.close())
+info.onclick=e=>{if(e.target===info){const r=info.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)info.close()}}
+let z=1,x=0,y=0,drag
+function zoom(v){
+ z=Math.max(1,Math.min(6,v))
+ const limit=(a,b)=>Math.min(b,Math.max(-b,a))
+ x=limit(x,innerWidth*(z-1)/2);y=limit(y,innerHeight*(z-1)/2)
+ big.style.transform='translate('+x+'px,'+y+'px) scale('+z+')'
+ big.style.cursor=z>1?'grab':'zoom-in'
+ $('#reset').textContent=z+'×'
+}
+function openView(){
+ big.src=active[0]+'.webp';big.alt=$('#sky').alt;viewer.showModal();zoom(1)
+}
+$('#expand').onclick=openView
+$('#plus').onclick=()=>zoom(z+1)
+$('#minus').onclick=()=>zoom(z-1)
+$('#reset').onclick=()=>zoom(1)
+big.onpointerdown=e=>{big.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,x,y]}
+big.onpointermove=e=>{if(drag){x=drag[2]+e.clientX-drag[0];y=drag[3]+e.clientY-drag[1];zoom(z)}}
+big.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<6)zoom(z===1?2:1);drag=null}
+big.onpointercancel=()=>drag=null
+document.onkeydown=e=>{
+ if(info.open||viewer.open||e.altKey||e.metaKey)return
+ if(e.key==='ArrowRight')show(index+1)
+ if(e.key==='ArrowLeft')show(index-1)
+}
+let start
+$('main').ontouchstart=e=>{start=e.target.closest('#strip,button')?null:e.touches[0]}
+$('main').ontouchend=e=>{
+ if(!start)return
+ const end=e.changedTouches[0],d=end.clientX-start.clientX
+ if(Math.abs(d)>Math.max(48,Math.abs(end.clientY-start.clientY)))show(index+(d<0?1:-1))
+ start=null
+}
+</script>
+</body></html>
