@@ -43,36 +43,119 @@ const dimensions=()=>{
  return [w,h,fit*r,fit]
 }
 const tileRoot='https://stsci-opo.org/STScI-01M8T3MQVVB82KNJ2RBHKEM0ND/manifest_files/'
-function tiles(w,h,X,Y,W,H){
- const l=clamp(Math.ceil(Math.log2(W*Math.min(devicePixelRatio,1.5))),11,16)
- const unit=256*2**(16-l)*W/45680,edge=unit/256
- const keep=new Set()
- for(let j=Math.max(0,Math.floor(-Y/unit));j<Math.min(Math.ceil((h-Y)/unit),Math.ceil(H/unit));j++){
- for(let i=Math.max(0,Math.floor(-X/unit));i<Math.min(Math.ceil((w-X)/unit),Math.ceil(W/unit));i++){
- const key='t'+l+'_'+i+'_'+j
- keep.add(key)
- let t=document.getElementById(key)
- if(!t){
- t=new Image();t.id=key;t.alt='';t.referrerPolicy='no-referrer'
- t.onload=()=>{t.style.visibility='visible';if(t.isConnected&&!tileBox.querySelector('[data-failed]'))$('#resolution').textContent='Roman  /  1.30 Gpx  ·  STScI tiles'}
- t.onerror=()=>{if(!t.isConnected)return;t.dataset.failed=1;$('#resolution').textContent='Preview · tile unavailable'}
- t.style.visibility='hidden'
- t.src=tileRoot+l+'/'+i+'_'+j+'.jpg'
- tileBox.append(t)
- }
- const px=i*unit-(i?edge:0),py=j*unit-(j?edge:0)
- Object.assign(t.style,{left:px+'px',top:py+'px',width:Math.min(unit+(i?2:1)*edge,W-px)+'px',height:Math.min(unit+(j?2:1)*edge,H-py)+'px'})
- }}
- for(const t of [...tileBox.children])if(!keep.has(t.id))t.remove()
+// The canvas stays viewport-sized even when the mosaic is 45,680 pixels wide.
+// Store decoded tiles in image coordinates, so camera motion never needs the network.
+const surface=document.createElement('canvas'),ctx=surface.getContext('2d')
+surface.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none'
+surface.setAttribute('aria-hidden','true')
+tileBox.append(surface)
+const cache=new Map(), failures=new Map()
+let wanted=new Set(),pending=[],inflight=0,drawFrame=0,lastRequest=0,settle
+function schedule(){
+ if(!drawFrame)drawFrame=requestAnimationFrame(()=>{drawFrame=0;if(root.open)paint()})
 }
-let tileDelay
+baseImage.onload=schedule
+function pump(){
+ while(pending.length&&inflight<6){
+  const t=pending.shift()
+  if(cache.has(t.key))continue
+  cache.set(t.key,t)
+  inflight++
+  const img=new Image()
+  img.referrerPolicy='no-referrer'
+  img.decoding='async'
+  img.onload=async()=>{
+   try{await img.decode()}catch{}
+   inflight--
+   if(cache.get(t.key)===t){
+    t.img=img;t.ready=performance.now()
+    schedule()
+   }
+   pump()
+  }
+  img.onerror=()=>{
+   inflight--
+   if(cache.get(t.key)===t){
+    cache.delete(t.key)
+    failures.set(t.key,performance.now()+12000)
+    schedule()
+   }
+   pump()
+  }
+  img.src=tileRoot+t.key+'.jpg'
+ }
+}
+function requestTiles(w,h,X,Y,W,H,l,now){
+ const step=2**(16-l),size=256*step,unit=size*W/45680
+ pending=[];wanted.clear()
+ if(l===11)return // atlas.webp already covers the complete level
+ for(let j=Math.max(0,Math.floor(-Y/unit));j<Math.min(Math.ceil((h-Y)/unit),Math.ceil(28406/size));j++){
+  for(let i=Math.max(0,Math.floor(-X/unit));i<Math.min(Math.ceil((w-X)/unit),Math.ceil(45680/size));i++){
+   const key=l+'/'+i+'_'+j
+   wanted.add(key)
+   if(cache.has(key)||failures.get(key)>now)continue
+   const distance=Math.hypot(X+(i+.5)*unit-w/2,Y+(j+.5)*unit-h/2)
+   pending.push({key,l,i,j,size,step,distance})
+  }
+ }
+ pending.sort((a,b)=>a.distance-b.distance)
+ pump()
+}
+function mosaic(w,h,X,Y,W,H){
+ const now=performance.now(),d=Math.min(2,devicePixelRatio,Math.sqrt(3600000/(w*h)))
+ const cw=Math.round(w*d),ch=Math.round(h*d)
+ if(surface.width!==cw||surface.height!==ch){surface.width=cw;surface.height=ch}
+ ctx.setTransform(cw/w,0,0,ch/h,0,0)
+ ctx.clearRect(0,0,w,h)
+ if(baseImage.complete&&baseImage.naturalWidth)ctx.drawImage(baseImage,X,Y,W,H)
+ const level=clamp(16+Math.ceil(Math.log2(W*d/45680)),11,16)
+ if(now-lastRequest>=100){
+  lastRequest=now
+  requestTiles(w,h,X,Y,W,H,level,now)
+ }else if(!settle){
+  settle=setTimeout(()=>{settle=0;schedule()},110)
+ }
+ // Coarse layers remain visible beneath incoming detail. DZI provides a
+ // one-pixel overlap at internal edges, including the left and top offsets.
+ const visible=[]
+ for(const t of cache.values()){
+  if(!t.img||t.l>level+1)continue
+  const x=X+t.i*t.size*W/45680,y=Y+t.j*t.size*H/28406
+  if(x>=w||y>=h||x+t.size*W/45680<=0||y+t.size*H/28406<=0)continue
+  t.used=now;visible.push(t)
+ }
+ // Give neighbours time to arrive so we can dissolve a whole level at once.
+ // A single slow tile can delay new detail by at most 650 ms.
+ const complete=[...wanted].every(key=>cache.get(key)?.img)
+ for(const t of visible.sort((a,b)=>a.l-b.l)){
+  const sx=t.step*W/45680,sy=t.step*H/28406
+  const x=X+(t.i*256-(t.i?1:0))*sx,y=Y+(t.j*256-(t.j?1:0))*sy
+  if(!t.fade){
+   if(t.l===level&&!complete&&now-t.ready<650){schedule();continue}
+   t.fade=now
+  }
+  ctx.globalAlpha=clamp((now-t.fade)/300,0,1)
+  ctx.drawImage(t.img,x,y,t.img.naturalWidth*sx,t.img.naturalHeight*sy)
+  if(ctx.globalAlpha<1)schedule()
+ }
+ ctx.globalAlpha=1
+ if(cache.size>144){
+  const idle=[...cache.values()].filter(t=>t.img&&t.used!==now).sort((a,b)=>(a.used||0)-(b.used||0))
+  for(const t of idle){if(cache.size<=144)break;cache.delete(t.key)}
+ }
+}
 function paint(){
  const [w,h,a,b]=dimensions(),W=a*cam[2],H=b*cam[2]
  const X=w/2-W*cam[0],Y=h/2-H*cam[1]
- Object.assign(plane.style,{width:W+'px',height:H+'px',left:X+'px',top:Y+'px'})
  if(id===11){
- clearTimeout(tileDelay)
- tileDelay=setTimeout(()=>{if(root.open&&id===11)tiles(w,h,X,Y,W,H)},95)
+  Object.assign(plane.style,{width:'100%',height:'100%',left:'0',top:'0'})
+  mosaic(w,h,X,Y,W,H)
+  stops.forEach(([x,y],i)=>{
+   const m=marks.children[i]
+   m.style.left=X+x*W/route[0]+'px';m.style.top=Y+y*H/route[1]+'px'
+  })
+ }else{
+  Object.assign(plane.style,{width:W+'px',height:H+'px',left:X+'px',top:Y+'px'})
  }
  const r=$('#region')
  Object.assign(r.style,{left:100*clamp(-X/W,0,1)+'%',top:100*clamp(-Y/H,0,1)+'%',width:100*(Math.min(w,X+W)-Math.max(0,X))/W+'%',height:100*(Math.min(h,Y+H)-Math.max(0,Y))/H+'%'})
@@ -160,7 +243,9 @@ function openView(auto=false){
  $('#resolution').textContent=id===11?'Roman  /  1.30 Gpx  ·  STScI tiles':active[1]+'  /  '+active[2]
  $('#object').textContent=active[3]
  $('#map').style.aspectRatio=route[0]+'/'+route[1]
- tileBox.replaceChildren();marks.replaceChildren()
+ tileBox.style.display=id===11?'block':'none'
+ baseImage.style.opacity=id===11?'0':'1'
+ marks.replaceChildren()
  stops.forEach(([x,y,z,title],i)=>{
  const m=document.createElement('button')
  m.style.left=x/route[0]*100+'%';m.style.top=y/route[1]*100+'%'
@@ -177,13 +262,18 @@ function openView(auto=false){
 const pointers=new Map()
 const gap=()=>{let [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
 function manual(){halt();cancelAnimationFrame(frame)}
-function magnify(f,x=stage.clientWidth/2,y=stage.clientHeight/2){
+function magnify(f,x=stage.clientWidth/2,y=stage.clientHeight/2,dx=0,dy=0){
  manual()
  const [w,h,a,b]=dimensions(),z=cam[2],next=clamp(z*f,1,id===11?Math.max(100,45680/a):9)
- cam=next===1?[.5,.5,1]:[clamp(cam[0]+(x-w/2)/a*(1/z-1/next),0,1),clamp(cam[1]+(y-h/2)/b*(1/z-1/next),0,1),next]
- paint()
+ // Keep the same image point under the moving midpoint of the fingers.
+ const cx=cam[0]+((x-dx-w/2)/z-(x-w/2)/next)/a
+ const cy=cam[1]+((y-dy-h/2)/z-(y-h/2)/next)/b
+ const bound=(v,size)=>{const margin=Math.min(.5,size/(2*next));return clamp(v,margin,1-margin)}
+ cam=[bound(cx,w/a),bound(cy,h/b),next]
+ schedule()
 }
 stage.onpointerdown=e=>{
+ if(pointers.size>=2)return
  if(e.target.closest('button'))return
  manual();stage.setPointerCapture(e.pointerId)
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY})
@@ -195,13 +285,14 @@ stage.onpointermove=e=>{
  p.x=e.clientX;p.y=e.clientY
  if(old){
  const [a,b]=pointers.values(),r=stage.getBoundingClientRect()
- magnify(gap()/old,(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top)
+ magnify(gap()/old,(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top,dx/2,dy/2)
  }else{
  const [,,a,b]=dimensions()
  cam[0]=clamp(cam[0]-dx/a/cam[2],0,1);cam[1]=clamp(cam[1]-dy/b/cam[2],0,1)
- paint()
+ schedule()
  }
 }
+stage.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false})
 stage.onlostpointercapture=stage.onpointerup=stage.onpointercancel=e=>pointers.delete(e.pointerId)
 stage.onwheel=e=>{e.preventDefault();const r=stage.getBoundingClientRect();magnify(Math.exp(-e.deltaY*.002),e.clientX-r.left,e.clientY-r.top)}
 $('#map').onclick=e=>{
@@ -240,7 +331,7 @@ function music(on){
  $('#music').setAttribute('aria-pressed',on)
 }
 $('#music').onclick=e=>music(e.currentTarget.getAttribute('aria-pressed')!=='true')
-root.onclose=()=>{manual();pointers.clear();music(false);root.classList.remove('clean');clearTimeout(tileDelay);tileBox.replaceChildren()}
+root.onclose=()=>{manual();pointers.clear();music(false);root.classList.remove('clean');pending=[];wanted.clear();cache.clear();failures.clear();clearTimeout(settle);settle=0}
 window.addEventListener('resize',()=>{if(root.open)paint()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&root.open){halt();music(false)}})
 root.onkeydown=e=>{
