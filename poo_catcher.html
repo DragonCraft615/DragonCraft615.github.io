@@ -231,6 +231,27 @@
     opacity: 0;
     transition: opacity 0.05s;
   }
+  .hidden { display:none; }
+  .screen { overflow-y:auto; justify-content:safe center; touch-action:pan-y; }
+  .screen > * { flex-shrink:0; }
+  .lb-list { max-height:24vh; overflow-y:auto; }
+  .lb-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .lb-note:not(:empty) { color:#d2c4df; font-size:14px; margin-top:10px; }
+  .leaderboard button { border:none; padding:8px 12px; background:#ffffff12; color:#eee; border-radius:9px; cursor:pointer; }
+  .lb-row button { margin-left:10px; color:var(--gold); }
+  .switch { display:flex; gap:6px; margin-bottom:6px; }
+  .switch button { flex:1; font-weight:bold; }
+  .switch [aria-pressed=true] { background:var(--gold); color:var(--sky); }
+  dialog { margin:auto; width:min(92vw,400px); background:var(--bg); color:white; padding:24px; border:1px solid var(--border); border-radius:16px; text-align:center; touch-action:pan-y; }
+  dialog::backdrop { background:#06020ddd; }
+  dialog p { line-height:1.45; margin:14px 0; font-size:15px; }
+  dialog input { width:100%; padding:8px; }
+  dialog a.btn { text-decoration:none; font-size:16px; }
+  @media(max-height:780px) {
+    .screen-emoji { font-size:42px; margin-bottom:4px; }
+    .screen-title { font-size:28px; }
+    .leaderboard, .name-entry { padding:10px; margin-bottom:10px; }
+  }
 </style>
 </head>
 <body>
@@ -280,12 +301,11 @@
   <p class="screen-sub" id="gameoverMsg">You missed too many poos!</p>
   <p class="screen-sub" id="gameoverTime" style="color:#c39bd3;margin-top:-12px;"></p>
 
-  <div id="newHighScoreEntry" class="name-entry hidden">
-    <p>🏆 New High Score! Enter your name:</p>
-    <input type="text" id="playerNameInput" maxlength="20" placeholder="Your name..." autocomplete="off" autocorrect="off" spellcheck="false">
-    <p id="scoreSaveError" style="color:#e74c3c;font-size:13px;margin-top:6px;display:none;"></p>
-    <button class="btn" onclick="saveHighScore()" style="width:100%;">Save Score</button>
-  </div>
+  <form id="newHighScoreEntry" class="name-entry hidden">
+    <p id="saveStatus" aria-live="polite"></p>
+    <input id="playerNameInput" aria-label="Nickname" maxlength="16" pattern="[A-Za-z0-9 _\\-]+" title="Letters, numbers, spaces, underscores or hyphens" placeholder="Nickname only" autocomplete="off">
+    <button class="btn">Set nickname</button>
+  </form>
 
   <div class="leaderboard" id="gameoverLeaderboard"></div>
 
@@ -296,117 +316,117 @@
   </div>
 </div>
 
+<dialog id="shareDialog">
+  <h2>Share a score</h2>
+  <p>Ask an adult first. Your nickname, score and the GitHub account used to publish will be public. Never use your real name.</p>
+  <input id="preview" readonly aria-label="Score file" onclick="this.select()">
+  <p>Check the file on GitHub. If the editor is blank, copy the line above into it. Commit the file or propose it for review. The shared board updates after publication.</p>
+  <a class="btn" id="publish" target="_blank" rel="noopener noreferrer">Continue to GitHub ↗</a>
+  <form method="dialog"><button class="btn btn-secondary">Close</button></form>
+</dialog>
 <script>
 // ─────────────────────────────────────────────
-//  SUPABASE CONFIG
-//  ── SETUP (one-time, ~5 minutes) ────────────
-//  1. Create a free account at https://supabase.com
-//  2. Create a new project (any name/region)
-//  3. Go to SQL Editor and run this:
-//
-//     create table leaderboard (
-//       id    bigint generated always as identity primary key,
-//       name  text   not null,
-//       score int    not null,
-//       created_at timestamptz default now()
-//     );
-//     alter table leaderboard enable row level security;
-//     create policy "public read"   on leaderboard for select using (true);
-//     create policy "public insert" on leaderboard for insert with check (true);
-//
-//  4. Go to Project Settings → API
-//     Copy "Project URL" → paste below as SUPABASE_URL
-//     Copy "anon public" key → paste below as SUPABASE_ANON_KEY
-// ─────────────────────────────────────────────
-const SUPABASE_URL      = 'https://itambawedmpcxafjxznf.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_irXIIBBpSgm_3E1o-YKi8A_6g_ljE3p';
-const CONFIGURED = SUPABASE_URL !== 'YOUR_SUPABASE_URL';
-
+//  LEADERBOARD
+// Each approved run is a separate _data/poo_scores/<id>.json file.
+// Pages builds the shared feed. Only GitHub handles sign-in and writes.
+const STORE = 'poo-catcher.runs.v1';
 const MAX_ENTRIES = 10;
+const byId = id => document.getElementById(id);
+const validId = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
+const validRun = run => run && Number.isSafeInteger(run.score) && run.score > 0 &&
+  typeof run.name === 'string' && /^[A-Za-z0-9 _-]{1,16}$/.test(run.name) && run.name.trim() !== '';
+function topRuns(runs) {
+  return runs.slice().sort((a,b) => b.score - a.score).slice(0, MAX_ENTRIES);
+}
+let localRuns = [], sharedRuns = [], sharedIds = new Set();
+let sharedStatus = 'Loading shared scores…', storageOK = true, currentRun = null;
+try {
+  const saved = JSON.parse(localStorage.getItem(STORE) || '[]');
+  localRuns = topRuns(saved.filter(r => validRun(r) && validId(r.id)));
+} catch { storageOK = false; }
 
-// In-memory cache of the fetched leaderboard
-let lbCache = [];
-
-async function fetchLB() {
-  if (!CONFIGURED) return { data: [], error: null };
+function persist() {
   try {
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/leaderboard?select=name,score&order=score.desc&limit=${MAX_ENTRIES}`,
-      { headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': `Bearer ${SUPABASE_ANON_KEY}` } }
-    );
-    const body = await res.json();
-    if (!res.ok) return { data: [], error: body.message || body.error || res.statusText };
-    return { data: body, error: null };
-  } catch (e) {
-    return { data: [], error: e.message };
+    localStorage.setItem(STORE, JSON.stringify(localRuns));
+    storageOK = true;
+  } catch { storageOK = false; }
+}
+function recordRun(points) {
+  currentRun = null;
+  if (points <= 0 || (localRuns.length === MAX_ENTRIES && points <= localRuns.at(-1).score)) return;
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('');
+  currentRun = {id, name:'Player', score:points};
+  localRuns = topRuns([...localRuns, currentRun]);
+  persist();
+}
+
+let request = 0;
+async function refreshShared() {
+  const seq = ++request;
+  try {
+    const response = await fetch('./poo-catcher-scores.json', {cache:'no-store', signal:AbortSignal.timeout(8000)});
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error();
+    if (seq !== request) return;
+    const entries = Object.entries(data).filter(([id,r]) => validId(id) && validRun(r));
+    sharedIds = new Set(entries.map(([id]) => id));
+    sharedRuns = topRuns(entries.map(([,r]) => r));
+    sharedStatus = sharedRuns.length ? '' : 'No published scores yet.';
+  } catch {
+    if (seq !== request) return;
+    sharedStatus = 'Shared scores unavailable. Try again later.';
+  }
+  for (const el of document.querySelectorAll('.leaderboard')) {
+    if (el.dataset.board === 'shared') renderLB(el.id, 'shared');
   }
 }
 
-async function postEntry(name, score) {
-  if (!CONFIGURED) return { ok: true };
-  try {
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/leaderboard`,
-      {
-        method: 'POST',
-        headers: {
-          'apikey': SUPABASE_ANON_KEY,
-          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
-          'Content-Type': 'application/json',
-          'Prefer': 'return=minimal',
-        },
-        body: JSON.stringify({ name, score }),
-      }
-    );
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      return { ok: false, msg: body.message || `Server error ${res.status}` };
+function renderLB(containerId, board = 'device') {
+  const el = byId(containerId);
+  el.dataset.board = board;
+  const device = board === 'device';
+  const runs = device ? localRuns : sharedRuns;
+  const message = device ? (!storageOK ? 'Storage unavailable. Scores may disappear when you leave.' :
+    !runs.length ? 'Play to set your first score!' : '') : sharedStatus;
+  el.innerHTML = `<div class="lb-title">🏆 Top 10</div>
+    <div class="switch"><button aria-pressed="${device}">This device</button>
+    <button aria-pressed="${!device}">Shared</button></div>
+    <div class="lb-list"></div><div class="lb-note"></div>`;
+  const buttons = el.querySelectorAll('button');
+  buttons[0].onclick = () => renderLB(containerId);
+  buttons[1].onclick = () => { renderLB(containerId, 'shared'); refreshShared(); };
+  el.querySelector('.lb-note').textContent = message;
+  const list = el.querySelector('.lb-list');
+  runs.forEach((run,i) => {
+    const row = document.createElement('div');
+    row.className = 'lb-row';
+    row.innerHTML = '<span class="lb-rank"></span><span class="lb-name"></span><span class="lb-score"></span>';
+    row.children[0].textContent = ['🥇','🥈','🥉'][i] || i+1;
+    row.children[1].textContent = run.name;
+    row.children[2].textContent = run.score;
+    if (device && !sharedIds.has(run.id)) {
+      const btn = document.createElement('button');
+      btn.textContent = 'Share';
+      btn.setAttribute('aria-label', 'Share ' + run.name + ' score ' + run.score);
+      btn.onclick = () => prepareShare(run);
+      row.append(btn);
     }
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, msg: 'Network error — check your connection' };
-  }
+    list.append(row);
+  });
 }
-
-function isHighScore(score) {
-  if (score === 0) return false;
-  if (!CONFIGURED) return false;
-  if (lbCache.length < MAX_ENTRIES) return true;
-  return score > lbCache[lbCache.length - 1].score;
-}
-
-async function renderLB(containerId) {
-  const el = document.getElementById(containerId);
-  el.innerHTML = `<div class="lb-title">🏆 Leaderboard</div><div class="lb-empty">Loading…</div>`;
-
-  if (!CONFIGURED) {
-    el.innerHTML = `<div class="lb-title">🏆 Leaderboard</div><div class="lb-empty">⚙️ Add your Supabase keys to enable the global leaderboard.</div>`;
-    return;
+function prepareShare(run) {
+  if (run === currentRun && !byId('newHighScoreEntry').classList.contains('hidden') &&
+      byId('playerNameInput').value.trim()) {
+    if (!byId('playerNameInput').reportValidity()) return;
+    byId('newHighScoreEntry').requestSubmit();
   }
-
-  const { data, error } = await fetchLB();
-  if (error) {
-    el.innerHTML = `<div class="lb-title">🏆 Leaderboard</div><div class="lb-empty" style="color:#e74c3c;font-style:normal;">⚠️ ${escHtml(String(error))}</div>`;
-    return;
-  }
-
-  lbCache = data;
-  const medals = ['🥇','🥈','🥉'];
-  if (lbCache.length === 0) {
-    el.innerHTML = `<div class="lb-title">🏆 Leaderboard</div><div class="lb-empty">No scores yet — be the first!</div>`;
-    return;
-  }
-  const rows = lbCache.map((e, i) => `
-    <div class="lb-row">
-      <span class="lb-rank">${medals[i] || (i+1)}</span>
-      <span class="lb-name">${escHtml(e.name)}</span>
-      <span class="lb-score">💩 ${e.score}</span>
-    </div>`).join('');
-  el.innerHTML = `<div class="lb-title">🏆 Leaderboard</div>${rows}`;
-}
-
-function escHtml(s) {
-  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const path = '_data/poo_scores/' + run.id + '.json';
+  const value = JSON.stringify({name:run.name, score:run.score});
+  byId('preview').value = value;
+  byId('publish').href = 'https://github.com/DragonCraft615/DragonCraft615.github.io/new/main?' +
+    new URLSearchParams({filename:path, value});
+  byId('shareDialog').showModal();
 }
 
 // ─────────────────────────────────────────────
@@ -748,7 +768,7 @@ function flashMiss() {
 // ─────────────────────────────────────────────
 //  GAME OVER
 // ─────────────────────────────────────────────
-async function endGame() {
+function endGame() {
   gameRunning = false;
   paused = false;
   document.getElementById('pauseBtn').style.display = 'none';
@@ -761,53 +781,37 @@ async function endGame() {
   document.getElementById('gameoverTime').textContent =
     `⏱ Survived ${timeStr} — earning ${secs} bonus point${secs !== 1 ? 's' : ''}!`;
 
+  recordRun(score);
   show('gameoverScreen');
+  byId('gameoverScreen').scrollTop = 0;
   hide('newHighScoreEntry');
-
-  await renderLB('gameoverLeaderboard');
-
-  const entry = document.getElementById('newHighScoreEntry');
-  if (isHighScore(score)) {
-    show(entry);
-    document.getElementById('playerNameInput').value = '';
-    setTimeout(() => document.getElementById('playerNameInput').focus(), 300);
-  } else {
-    hide(entry);
+  if (currentRun) {
+    byId('saveStatus').textContent = storageOK ? '🏆 Saved on this device as Player' : '🏆 Top 10 this session';
+    byId('playerNameInput').value = '';
+    show('newHighScoreEntry');
   }
+  renderLB('gameoverLeaderboard');
 }
 
-async function saveHighScore() {
-  const btn    = document.querySelector('#newHighScoreEntry .btn');
-  const errEl  = document.getElementById('scoreSaveError');
-  const name   = document.getElementById('playerNameInput').value.trim() || 'Anonymous';
-  btn.textContent = 'Saving…';
-  btn.disabled = true;
-  errEl.style.display = 'none';
-  const result = await postEntry(name, score);
-  if (!result.ok) {
-    errEl.textContent = '⚠️ ' + result.msg + ' — please try again';
-    errEl.style.display = 'block';
-    btn.textContent = 'Save Score';
-    btn.disabled = false;
-    return;
-  }
+byId('newHighScoreEntry').onsubmit = event => {
+  event.preventDefault();
+  if (!currentRun) return;
+  currentRun.name = byId('playerNameInput').value.trim() || 'Player';
+  persist();
   hide('newHighScoreEntry');
-  await renderLB('gameoverLeaderboard');
-}
-
-// allow Enter key in name field
-document.getElementById('playerNameInput').addEventListener('keydown', e => {
-  if (e.key === 'Enter') saveHighScore();
-});
+  renderLB('gameoverLeaderboard');
+};
 
 // ─────────────────────────────────────────────
 //  SCREENS
 // ─────────────────────────────────────────────
-async function showStart() {
+function showStart() {
+  currentRun = null;
   gameRunning = false;
   show('startScreen');
   hide('gameoverScreen');
-  await renderLB('startLeaderboard');
+  renderLB('startLeaderboard');
+  refreshShared();
 }
 
 function show(id) {
@@ -828,6 +832,7 @@ function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 //  INIT
 // ─────────────────────────────────────────────
 renderLB('startLeaderboard');
+refreshShared();
 </script>
 </body>
 </html>
