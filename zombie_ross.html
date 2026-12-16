@@ -98,7 +98,8 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
           <b>A D / ← →</b><span>Walk</span>
           <b>W / ↑ / Space</b><span>Jump</span>
           <b>Click / J</b><span>Use: swing, mine, shoot or place</span>
-          <b>1 2 3 4</b><span>Sword · Pickaxe · Bow · Blocks</span>
+          <b>1 2 3 4 5</b><span>Sword · Pickaxe · Bow · Blocks · Trident</span>
+          <b>Q / Shift / Right-click</b><span>Hold up your shield</span>
           <b>C</b><span>Crafting</span>
           <b>W + J</b><span>Mine upwards (dig your way out!)</span>
           <b>S + J</b><span>Mine (or place) below you</span>
@@ -162,13 +163,14 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
     <div class="grp">
       <button id="tEat" style="font-size:20px">🍖</button>
       <button id="tCraft" style="font-size:20px">🛠</button>
+      <button data-k="block" style="font-size:20px">🛡</button>
       <button data-k="use">✊</button>
       <button data-k="jump">▲</button>
     </div>
   </div>
 
   <div class="help">
-    <b>Tip:</b> hold the mouse (or J) on a block to mine it. W + J digs upwards. Hit cows for leather (armour) and beef. Smash tall grass for seeds, beat skeletons for bones, craft wheat. Press E to eat. Hunger works like Minecraft: jumping, fighting and healing make you hungry, and a nearly full bar heals you. Snowballs and stray arrows slow you down, mummy arrows weaken you, husks make you hungry. Really stuck? Press P → I'm stuck. Tap the hotbar or press 1–4 to switch item. On a touch screen, tap the world to use your item.
+    <b>Tip:</b> hold the mouse (or J) on a block to mine it. W + J digs upwards. Hit cows for leather (armour) and beef. Smash tall grass for seeds, beat skeletons for bones, craft wheat. Press E to eat. Hunger works like Minecraft: jumping, fighting and healing make you hungry, and a nearly full bar heals you. Snowballs and stray arrows slow you down, mummy arrows weaken you, husks make you hungry. Really stuck? Press P → I'm stuck. Tap the hotbar or press 1–5 to switch item. Diamonds are deep in the tundra and gold is under the desert sand (both need an iron pickaxe). A trident stabs up close and flies when thrown, so go and pick it up again. On a touch screen, tap the world to use your item.
   </div>
 </div>
 
@@ -179,7 +181,7 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
 
 // Tile ids: 0 air, 1 grass, 2 dirt, 3 stone, 4 coal, 5 iron, 6 log, 7 leaves, 8 bedrock,
 // 9 firewall, 10 glitch, 11 tall grass, 12 snow, 13 snowy leaves, 14 ice, 15 ice brick,
-// 16 sand, 17 sandstone, 18 sand brick, 19 cactus.
+// 16 sand, 17 sandstone, 18 sand brick, 19 cactus, 20 diamond ore, 21 gold ore.
 // minTier = pickaxe needed (0 = bare hands, 99 = never).
 const TILE_DEF = [
   { name: 'air',      solid: false, minTier: 99 },
@@ -202,11 +204,19 @@ const TILE_DEF = [
   { name: 'sandstone', solid: true, hard: 1.2, minTier: 1, drop: 'stone' },
   { name: 'sand brick', solid: true, minTier: 99 },
   { name: 'cactus',   solid: false, hard: 0.4, minTier: 0, drop: null },
+  { name: 'diamond',  solid: true,  hard: 2.8, minTier: 3, drop: 'diamond' },
+  { name: 'gold',     solid: true,  hard: 2.6, minTier: 3, drop: 'gold' },
 ];
-const PICK_SPEED = [1, 2.2, 3.5, 5];
-const SWORD_DAMAGE = [1, 3, 4, 6];
-const ARMOUR_NAMES = ['None', 'Leather', 'Stone', 'Iron'];
-const TIER_NAMES = ['bare-hand', 'Wooden', 'Stone', 'Iron'];
+// Tiers: 0 hands, 1 wood, 2 stone, 3 iron, 4 diamond (a bit better than iron), 5 gold (the best).
+const PICK_SPEED = [1, 2.2, 3.5, 5, 6, 7.5];
+const SWORD_DAMAGE = [1, 3, 4, 6, 7, 8];
+const ARMOUR_NAMES = ['None', 'Leather', 'Stone', 'Iron', 'Diamond', 'Gold'];
+const TIER_NAMES = ['bare-hand', 'Wooden', 'Stone', 'Iron', 'Diamond', 'Gold'];
+// Shields soak up this much damage in total, then break. No diamond or gold shields.
+const SHIELD_NAMES = ['None', 'Wooden', 'Stone', 'Iron'];
+const SHIELD_HP = [0, 20, 40, 60];
+// The trident: a stab up close, or throw it (then go and pick it up).
+const TRIDENT_STAB = 7, TRIDENT_THROW = 8;
 
 // Hunger works like Minecraft: 20 food points (10 drumsticks), a hidden saturation
 // buffer, and "exhaustion" from jumping, fighting, mining and healing.
@@ -222,11 +232,21 @@ const RECIPES = [
   { id: 'ssword', name: 'Stone Sword',    icon: '🗡️', desc: '4 damage',                       cost: { wood: 1, stone: 2 }, give: { sword: 2 } },
   { id: 'bow',    name: 'Bow',            icon: '🏹', desc: 'Shoot from a safe distance',    cost: { wood: 3, iron: 1 },  give: { bow: true } },
   { id: 'arrows', name: 'Arrows ×8',      icon: '➶',  desc: 'You can craft these again',     cost: { wood: 1, coal: 1 },  give: { arrows: 8 } },
-  { id: 'isword', name: 'Iron Sword',     icon: '⚔️', desc: '6 damage, the best there is',   cost: { wood: 1, iron: 2 },  give: { sword: 3 } },
+  { id: 'isword', name: 'Iron Sword',     icon: '⚔️', desc: '6 damage',                       cost: { wood: 1, iron: 2 },  give: { sword: 3 } },
   { id: 'ipick',  name: 'Iron Pickaxe',   icon: '⛏️', desc: 'Super-fast digging',            cost: { wood: 2, iron: 3 },  give: { pick: 3 } },
   { id: 'larmour', name: 'Leather Armour', icon: '🦺', desc: 'Blocks 1 damage from every hit', cost: { leather: 4 },      give: { armour: 1 } },
   { id: 'sarmour', name: 'Stone Armour',   icon: '🛡️', desc: 'Blocks 2 damage from every hit', cost: { stone: 6 },        give: { armour: 2 } },
   { id: 'iarmour', name: 'Iron Armour',    icon: '🛡️', desc: 'Blocks 3 damage from every hit', cost: { iron: 4 },         give: { armour: 3 } },
+  { id: 'wshield', name: 'Wooden Shield',  icon: '🛡️', desc: 'Hold Q / Shift to block. Soaks 20 damage', cost: { wood: 6 },         give: { shield: 1 } },
+  { id: 'sshield', name: 'Stone Shield',   icon: '🛡️', desc: 'Hold Q / Shift to block. Soaks 40 damage', cost: { wood: 2, stone: 5 }, give: { shield: 2 } },
+  { id: 'ishield', name: 'Iron Shield',    icon: '🛡️', desc: 'Hold Q / Shift to block. Soaks 60 damage', cost: { wood: 2, iron: 3 },  give: { shield: 3 } },
+  { id: 'dsword',  name: 'Diamond Sword',  icon: '💎', desc: '7 damage',                       cost: { wood: 1, diamond: 2 }, give: { sword: 4 } },
+  { id: 'dpick',   name: 'Diamond Pickaxe', icon: '💎', desc: 'Even faster digging',           cost: { wood: 2, diamond: 3 }, give: { pick: 4 } },
+  { id: 'darmour', name: 'Diamond Armour', icon: '💎', desc: 'Blocks 4 damage from every hit', cost: { diamond: 4 },        give: { armour: 4 } },
+  { id: 'trident', name: 'Trident',        icon: '🔱', desc: 'Stab up close (7) or throw it (8). Pick it up again!', cost: { diamond: 4, iron: 3 }, give: { trident: true } },
+  { id: 'gsword',  name: 'Gold Sword',     icon: '👑', desc: '8 damage, the best there is',    cost: { wood: 1, gold: 2 },  give: { sword: 5 } },
+  { id: 'gpick',   name: 'Gold Pickaxe',   icon: '👑', desc: 'The fastest digging',            cost: { wood: 2, gold: 3 },  give: { pick: 5 } },
+  { id: 'garmour', name: 'Gold Armour',    icon: '👑', desc: 'Blocks 5 damage from every hit', cost: { gold: 4 },           give: { armour: 5 } },
   { id: 'wheat',   name: 'Wheat',          icon: '🌾', desc: 'Eat it (E) for 3 drumsticks',    cost: { bone: 1, seeds: 1 }, give: { wheat: 1 } },
 ];
 
@@ -239,7 +259,8 @@ function mineTime(id, pickTier) {
 
 function canCraft(recipe, st) {
   const g = recipe.give;
-  if ((g.pick && st.pick >= g.pick) || (g.sword && st.sword >= g.sword) || (g.bow && st.bow) || (g.armour && st.armour >= g.armour)) {
+  if ((g.pick && st.pick >= g.pick) || (g.sword && st.sword >= g.sword) || (g.bow && st.bow) || (g.armour && st.armour >= g.armour) ||
+      (g.shield && st.shield >= g.shield) || (g.trident && st.trident)) {
     return { ok: false, reason: 'owned' };
   }
   for (const k in recipe.cost) {
@@ -258,6 +279,8 @@ function craft(recipe, st) {
   if (g.sword) next.sword = g.sword;
   if (g.bow) next.bow = true;
   if (g.armour) next.armour = g.armour;
+  if (g.shield) { next.shield = g.shield; next.shieldHp = SHIELD_HP[g.shield]; }
+  if (g.trident) next.trident = true;
   if (g.wheat) next.wheat = (next.wheat || 0) + g.wheat;
   if (g.arrows) next.arrows = (next.arrows || 0) + g.arrows;
   return next;
@@ -265,7 +288,7 @@ function craft(recipe, st) {
 
 // What you start with. Levels 2 and 3 can be picked from the home screen, so they come with a kit.
 function starterState(level) {
-  const st = { wood: 0, stone: 0, coal: 0, iron: 0, dirt: 0, arrows: 0, leather: 0, beef: 0, seeds: 0, bone: 0, wheat: 0, sword: 0, pick: 0, bow: false, armour: 0 };
+  const st = { wood: 0, stone: 0, coal: 0, iron: 0, dirt: 0, arrows: 0, leather: 0, beef: 0, seeds: 0, bone: 0, wheat: 0, diamond: 0, gold: 0, sword: 0, pick: 0, bow: false, armour: 0, shield: 0, shieldHp: 0, trident: false };
   if (level >= 2) Object.assign(st, { sword: 3, pick: 2, bow: true, arrows: 24, armour: 2, beef: 3, wood: 6, stone: 6, dirt: 10 });
   if (level >= 3) Object.assign(st, { pick: 3, armour: 3, arrows: 32, wheat: 2, iron: 2 });
   return st;
@@ -274,6 +297,12 @@ function starterState(level) {
 // Armour blocks 1 (leather), 2 (stone) or 3 (iron) damage, but every hit still does at least 1.
 function damageAfterArmour(dmg, armour) {
   return Math.max(1, dmg - (armour || 0));
+}
+
+// A raised shield soaks up damage until it's used up; anything left over gets through.
+function shieldBlock(dmg, shieldHp) {
+  const soaked = Math.min(dmg, shieldHp);
+  return { taken: dmg - soaked, shieldHp: shieldHp - soaked, broke: shieldHp > 0 && shieldHp - soaked <= 0 };
 }
 
 // Weakness (from mummy arrows): Jamie does 10% less damage.
@@ -317,7 +346,7 @@ function eatFood(kind, hp, max, food, sat) {
 }
 
 function swordDamage(tier) {
-  return SWORD_DAMAGE[Math.max(0, Math.min(3, tier))];
+  return SWORD_DAMAGE[Math.max(0, Math.min(SWORD_DAMAGE.length - 1, tier))];
 }
 
 // Boss health: Zombie Ross 80, the Sorceress 30% more, the Giant Husk 20% more than her.
@@ -462,6 +491,9 @@ function makeTex(id, variant) {
       for (let y = 0; y < T; y += 4) g.fillRect(0, y, T, 1);
       for (let y = 0; y < T; y += 4) { const o = (y / 4) % 2 ? 4 : 0; for (let x = o; x < T; x += 8) g.fillRect(x, y, 1, 4); }
       noise(['#d9bb76', '#b8964f'], 16); break;
+    case 20: stone(); blobs('#5ee8e0', '#d6fffb', 4); break;
+    case 21: fill('#d8bd7a'); g.fillStyle = '#c4a764'; g.fillRect(0, 4, T, 1); g.fillRect(0, 10, T, 1);
+      noise(['#cdb06c', '#e2c98a'], 20); blobs('#f5c542', '#fff1a8', 5); break;
     case 19: g.fillStyle = '#3f8f3a'; g.fillRect(5, 0, 6, T); g.fillStyle = '#2f6f2b'; g.fillRect(7, 0, 1, T); g.fillRect(9, 0, 1, T);
       for (let y = 1; y < T; y += 3) { px(4, y, '#e8e4c0'); px(11, y + 1, '#e8e4c0'); } break;
   }
@@ -475,7 +507,7 @@ function buildTextures() {
     g.fillStyle = 'rgba(8,6,14,.62)'; g.fillRect(0, 0, T, T); BACK[k] = c;
   }
 }
-const TILE_COL = ['#000', '#5fb54a', '#8a5a35', '#8d8f96', '#26262c', '#d8925a', '#7a5230', '#3f8f35', '#3a3a40', '#ff7a1a', '#22d3ee', '#5fb54a', '#f4f8fb', '#2f5a3a', '#a5d8f3', '#7fb6d6', '#e6cf8b', '#d8bd7a', '#c9a861', '#3f8f3a'];
+const TILE_COL = ['#000', '#5fb54a', '#8a5a35', '#8d8f96', '#26262c', '#d8925a', '#7a5230', '#3f8f35', '#3a3a40', '#ff7a1a', '#22d3ee', '#5fb54a', '#f4f8fb', '#2f5a3a', '#a5d8f3', '#7fb6d6', '#e6cf8b', '#d8bd7a', '#c9a861', '#3f8f3a', '#5ee8e0', '#f5c542'];
 
 // ── World ─────────────────────────────────────────────────────────────────
 let world, surf, surf0, caveS0, LV = null;
@@ -556,7 +588,9 @@ function gen1() {
 function gen2() {
   const r = rng32(616);
   makeSurface((x) => Math.round(21 + 2.5 * Math.sin(x * 0.07) + 1.5 * Math.sin(x * 0.19 + 0.4)));
-  fillColumns(r, (x, d, q) => d === 0 ? 12 : d <= 3 ? 2 : (d > 4 && q < 0.03) ? 5 : q < 0.06 ? 4 : 3);
+  fillColumns(r, (x, d, q) => d === 0 ? 12 : d <= 3 ? 2 : (d > 7 && q < 0.012) ? 20 : (d > 4 && q < 0.042) ? 5 : q < 0.072 ? 4 : 3);
+  // Guaranteed diamonds, a short dig down (you need an iron pickaxe)
+  for (const x of [44, 45, 90, 91, 128, 129, 172, 173]) { setTile(x, surf[x] + 7, 20); setTile(x, surf[x] + 8, 20); }
   for (const [a, b] of [[40, 46], [118, 126], [160, 164]]) for (let x = a; x <= b; x++) setTile(x, surf[x], 14);
   for (const x of [30, 31, 77, 78, 110, 111, 150, 151]) { setTile(x, surf[x] + 4, 5); setTile(x, surf[x] + 5, 5); }
   for (const tx of [9, 18, 27, 35, 52, 61, 70, 84, 95, 104, 133, 142, 155, 168]) plantTree(tx, 4 + (r() < 0.5 ? 1 : 0), 13, 'spruce');
@@ -594,10 +628,12 @@ function gen3() {
   fillColumns(r, (x, d, q) => {
     if (inOasis(x)) return d === 0 ? 1 : d <= 3 ? 2 : q < 0.05 ? 4 : 3;
     if (d <= 3) return 16;
-    if (d <= 8) return q < 0.05 ? 4 : q < 0.075 ? 5 : 17;
+    if (d <= 8) return q < 0.05 ? 4 : q < 0.075 ? 5 : q < 0.09 ? 21 : 17;
     return (q < 0.03) ? 5 : q < 0.06 ? 4 : 3;
   });
   for (const tx of [51, 57, 121, 127]) plantTree(tx, 5, 7);
+  // Guaranteed gold just under the sand (you need an iron pickaxe)
+  for (const x of [34, 35, 92, 93, 144, 145, 176, 177]) { setTile(x, surf[x] + 5, 21); setTile(x, surf[x] + 6, 21); }
   for (const [a, b] of OASES) for (let x = a; x <= b; x++) if (tileAt(x, surf[x] - 1) === 0 && r() < 0.5) setTile(x, surf[x] - 1, 11);
   for (const tx of [20, 28, 37, 70, 79, 88, 99, 108, 140, 152, 163, 172]) { const h = 2 + (r() * 2 | 0); for (let i = 1; i <= h; i++) setTile(tx, surf[tx] - i, 19); }
   // Arena: sand-brick walls with a doorway that slams shut
@@ -657,9 +693,10 @@ const TOOL_MAPS = {
   pick:  ['.XXXXXX.', 'X...H..X', '....H...', '...H....', '...H....', '..H.....', '..H.....', '.H......'],
   bow:   ['..WW....', '..S.W...', '..S..W..', '..S..W..', '..S..W..', '..S..W..', '..S.W...', '..WW....'],
   fist:  ['........', '........', '..FFFF..', '.FFFFFF.', '.FFFFFF.', '..FFFF..', '........', '........'],
+  trident: ['....X.X.', '.....XXX', '....XXX.', '...H.X..', '..H.....', '.H......', 'H.......', '........'],
   block: ['GGGGGGGG', 'GGgGGGgG', 'DDDDDDDD', 'DdDDDDdD', 'DDDDDDDD', 'DDdDDDDD', 'DDDDDdDD', 'DDDDDDDD'],
 };
-const TIER_COL = ['#f2c9a8', '#a0703c', '#9a9ca3', '#e8e8ee'];
+const TIER_COL = ['#f2c9a8', '#a0703c', '#9a9ca3', '#e8e8ee', '#5ee8e0', '#f5c542'];
 function toolPal(tier, kind) {
   return { X: TIER_COL[tier], H: '#6b4423', W: '#8a5a2b', S: '#e8e6df', F: '#f2c9a8', G: '#5fb54a', g: '#4e9a3c', D: '#8a5a35', d: '#6e4527' };
 }
@@ -740,7 +777,8 @@ function drawDrumstick(c, x, y, full, half, sick) {
   drawMap(c, map, sick ? { M: '#6b7a2a', m: '#8fa03a', B: '#d8e0b0' } : { M: '#b5651d', m: '#d98b3a', B: '#f4f1ea' }, x, y, false, false, 1.3);
   c.restore();
 }
-const ARMOUR_COLS = [null, ['#8b5a2b', '#6b4226', '#a8744a'], ['#8d8f96', '#6b6d74', '#b4b6bd'], ['#dfe3ea', '#a9aeb8', '#ffffff']];
+const SHIELD_COLS = [null, ['#a0703c', '#5f3e22'], ['#9a9ca3', '#5c5e64'], ['#e8e8ee', '#8a8e98']];
+const ARMOUR_COLS = [null, ['#8b5a2b', '#6b4226', '#a8744a'], ['#8d8f96', '#6b6d74', '#b4b6bd'], ['#dfe3ea', '#a9aeb8', '#ffffff'], ['#5ee8e0', '#2fb3ab', '#c8fffa'], ['#f5c542', '#c99a1e', '#fff1a8']];
 function drawHeart(c, x, y, full, half) {
   const map = ['.RR.RR.', 'RRRRRRR', 'RRRRRRR', '.RRRRR.', '..RRR..', '...R...'];
   drawMap(c, map, { R: '#3a1620' }, x, y, false, false, 1.3);
@@ -828,7 +866,7 @@ function enterLevel(level) {
   Object.assign(G.p, { x: start.x, y: start.y, vx: 0, vy: 0, kb: 0, hp: G.p.max, food: HUNGER_MAX, sat: START_SAT, ex: 0, invul: 1.5 });
   Object.assign(G, {
     flags: { firewall: level !== 1, arena: false, bossDead: false },
-    zombies: [], skels: [], boss: null, portal: null, proj: [], parts: [], floats: [],
+    zombies: [], skels: [], boss: null, portal: null, trident: null, proj: [], parts: [], floats: [],
     effects: { slow: 0, weak: 0, hungry: 0 },
     mining: { tx: -1, ty: -1, prog: 0, time: 1 }, cam: { x: 0, y: Math.max(0, start.y - VH * 0.55) },
     checkpoint: start, skelTimer: 25, grassTimer: 12, cowTimer: 0, endTime: 0,
@@ -879,7 +917,9 @@ function update(dt) {
   const p = G.p, fx = G.effects;
   for (const k in fx) fx[k] = Math.max(0, fx[k] - dt);
   let ax = 0; if (keys.left) ax -= 1; if (keys.right) ax += 1;
-  p.vx = ax * MOVE * (fx.slow > 0 ? 0.55 : 1) + p.kb; p.kb *= 0.86; if (Math.abs(p.kb) < 4) p.kb = 0;
+  p.blocking = !!(keys.block && G.st.shield > 0);
+  if (keys.block && !G.st.shield) hint('No shield! Craft one (C): 6 wood');
+  p.vx = ax * MOVE * (fx.slow > 0 ? 0.55 : 1) * (p.blocking ? 0.45 : 1) + p.kb; p.kb *= 0.86; if (Math.abs(p.kb) < 4) p.kb = 0;
   if (ax) p.facing = ax;
   if ((keys.jump || (keys.up && !keys.use)) && p.onGround) { p.vy = -JUMP_V; sfx('jump'); addExhaustion(EXHAUSTION.jump); }
   p.vy = Math.min(p.vy + GRAV * dt, 700);
@@ -897,7 +937,7 @@ function update(dt) {
   if (G.toast) { G.toast.t -= dt; if (G.toast.t <= 0) G.toast = null; }
 
   handleUse(dt);
-  updateZombies(dt); updateCows(dt); updateSkels(dt); regrowGrass(dt); updateBoss(dt); updateProj(dt); updatePortal(dt);
+  updateZombies(dt); updateCows(dt); updateSkels(dt); regrowGrass(dt); updateBoss(dt); updateProj(dt); updateTrident(dt); updatePortal(dt);
   for (const q of G.parts) { q.vy += 400 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.t -= dt; }
   G.parts = G.parts.filter(q => q.t > 0);
   for (const f of G.floats) { f.y -= 18 * dt; f.t -= dt; }
@@ -961,6 +1001,7 @@ function placeTarget() {
 function handleUse(dt) {
   const using = keys.use || pointer.down, p = G.p, m = G.mining;
   if (pointer.down) p.facing = (aimWorld().x >= p.x + p.w / 2) ? 1 : -1;
+  if (p.blocking) { m.prog = 0; m.tx = -1; return; }
   if (G.slot === 1) {
     const t = using ? pickTarget() : null;
     if (!t) { m.prog = 0; m.tx = -1; return; }
@@ -979,16 +1020,7 @@ function handleUse(dt) {
   if (!using || p.cd > 0) return;
   if (G.slot === 0) {
     p.cd = 0.35; p.swing = 0.25; sfx('swing');
-    const dmg = weakenedDamage(swordDamage(G.st.sword), G.effects.weak > 0), reach = G.st.sword ? 22 : 14;
-    const box = { x: p.facing > 0 ? p.x + p.w - 2 : p.x - reach + 2, y: p.y - 6, w: reach, h: p.h + 10 };
-    let hit = false;
-    for (const z of G.zombies.slice()) if (overlap(box, z)) { hurtZombie(z, dmg, p.facing); hit = true; }
-    for (const cw of G.cows.slice()) if (overlap(box, cw)) { hurtCow(cw, dmg); hit = true; }
-    for (const sk of G.skels.slice()) if (overlap(box, sk)) { hurtSkel(sk, dmg, p.facing); hit = true; }
-    for (let ty = Math.floor(box.y / T); ty <= Math.floor((box.y + box.h) / T); ty++)
-      for (let tx = Math.floor(box.x / T); tx <= Math.floor((box.x + box.w) / T); tx++) if (tileAt(tx, ty) === 11) breakTile(tx, ty);
-    if (G.boss && overlap(box, G.boss)) { hurtBoss(dmg); hit = true; }
-    if (hit) addExhaustion(EXHAUSTION.attack);
+    meleeHit(weakenedDamage(swordDamage(G.st.sword), G.effects.weak > 0), G.st.sword ? 22 : 14);
   } else if (G.slot === 2) {
     if (!G.st.bow) { hint('Craft a bow first (needs iron)'); return; }
     if (G.st.arrows <= 0) { hint('Out of arrows! Craft some: wood + coal'); return; }
@@ -998,6 +1030,20 @@ function handleUse(dt) {
     if (pointer.down) { const a = aimWorld(), dx = a.x - sx, dy = a.y - sy, L = Math.hypot(dx, dy) || 1; vx = dx / L * 380; vy = dy / L * 380; }
     else { vx = p.facing * 380; vy = -50; }
     G.proj.push({ type: 'arrow', owner: 'p', x: sx, y: sy, vx, vy, g: 300, life: 3, dmg: weakenedDamage(4, G.effects.weak > 0) });
+  } else if (G.slot === 4) {
+    if (!G.st.trident) { hint('Craft a trident: 4 diamond + 3 iron'); return; }
+    if (G.trident) { hint('Your trident is out there! Go and pick it up'); return; }
+    // Something close enough to stab? Stab it. Otherwise throw.
+    const reach = 26, box = { x: p.facing > 0 ? p.x + p.w - 2 : p.x - reach + 2, y: p.y - 6, w: reach, h: p.h + 10 };
+    const close = [...G.zombies, ...G.skels, ...G.cows].some(e => overlap(box, e)) || (G.boss && G.boss.state === 'fight' && overlap(box, G.boss));
+    p.cd = 0.5; p.swing = 0.25;
+    if (close) { sfx('swing'); meleeHit(weakenedDamage(TRIDENT_STAB, G.effects.weak > 0), reach); return; }
+    const sx = p.x + p.w / 2, sy = p.y + 10;
+    let vx, vy;
+    if (pointer.down) { const a = aimWorld(), dx = a.x - sx, dy = a.y - sy, L = Math.hypot(dx, dy) || 1; vx = dx / L * 430; vy = dy / L * 430 - 40; }
+    else { vx = p.facing * 430; vy = -70; }
+    G.trident = { state: 'fly', x: sx, y: sy, vx, vy, ang: Math.atan2(vy, vx), t: 0 };
+    sfx('bow'); tipOnce('trident', 'Trident thrown! Walk over it to pick it up again');
   } else if (G.slot === 3) {
     const t = placeTarget(); if (!t) return;
     if (G.st.dirt <= 0 && G.st.stone <= 0) { hint('No blocks! Mine some dirt or stone'); return; }
@@ -1005,6 +1051,58 @@ function handleUse(dt) {
     if (id === 2) G.st.dirt--; else G.st.stone--;
     setTile(t.tx, t.ty, id); p.cd = 0.18; sfx('pop');
   }
+}
+
+// Hit everything in front of Jamie (sword, fists or a trident stab).
+function meleeHit(dmg, reach) {
+  const p = G.p, box = { x: p.facing > 0 ? p.x + p.w - 2 : p.x - reach + 2, y: p.y - 6, w: reach, h: p.h + 10 };
+  let hit = false;
+  for (const z of G.zombies.slice()) if (overlap(box, z)) { hurtZombie(z, dmg, p.facing); hit = true; }
+  for (const cw of G.cows.slice()) if (overlap(box, cw)) { hurtCow(cw, dmg); hit = true; }
+  for (const sk of G.skels.slice()) if (overlap(box, sk)) { hurtSkel(sk, dmg, p.facing); hit = true; }
+  for (let ty = Math.floor(box.y / T); ty <= Math.floor((box.y + box.h) / T); ty++)
+    for (let tx = Math.floor(box.x / T); tx <= Math.floor((box.x + box.w) / T); tx++) if (tileAt(tx, ty) === 11) breakTile(tx, ty);
+  if (G.boss && overlap(box, G.boss)) { hurtBoss(dmg); hit = true; }
+  if (hit) addExhaustion(EXHAUSTION.attack);
+  return hit;
+}
+
+// ── Trident in flight, or lying on the ground waiting to be picked up ──────
+function updateTrident(dt) {
+  const t = G.trident; if (!t) return;
+  const p = G.p;
+  t.t += dt;
+  if (t.state === 'fly') {
+    t.vy += 220 * dt; t.x += t.vx * dt; t.y += t.vy * dt; t.ang = Math.atan2(t.vy, t.vx);
+    const box = { x: t.x - 4, y: t.y - 4, w: 8, h: 8 }, dmg = weakenedDamage(TRIDENT_THROW, G.effects.weak > 0), dir = Math.sign(t.vx) || 1;
+    let hit = null;
+    const z = G.zombies.find(e => overlap(box, e)), sk = !z && G.skels.find(e => overlap(box, e)), cw = !z && !sk && G.cows.find(e => overlap(box, e));
+    if (z) { hurtZombie(z, dmg, dir); hit = z; }
+    else if (sk) { hurtSkel(sk, dmg, dir); hit = sk; }
+    else if (cw) { hurtCow(cw, dmg); hit = cw; }
+    else if (G.boss && G.boss.state === 'fight' && overlap(box, G.boss)) { hurtBoss(dmg); hit = G.boss; }
+    if (hit) { t.state = 'drop'; t.vx = -dir * 40; t.vy = -120; sfx('hit'); }
+    else if (solidAt(Math.floor(t.x / T), Math.floor(t.y / T)) && t.y > 0) {
+      t.x -= t.vx * dt * 0.6; t.y -= t.vy * dt * 0.6; t.state = 'stuck'; sfx('dig');
+      burst(t.x, t.y, '#c8a070', 4, 30);
+    }
+  } else if (t.state === 'drop') {
+    t.vy = Math.min(t.vy + GRAV * dt, 600); t.x += t.vx * dt; t.y += t.vy * dt; t.ang = Math.PI / 2;
+    if (solidAt(Math.floor(t.x / T), Math.floor((t.y + 7) / T))) { t.y = Math.floor((t.y + 7) / T) * T - 7; t.state = 'stuck'; }
+  } else if (!solidAt(Math.floor((t.x + Math.cos(t.ang) * 4) / T), Math.floor((t.y + Math.sin(t.ang) * 4 + 1) / T)) &&
+             !solidAt(Math.floor(t.x / T), Math.floor((t.y + 8) / T))) {
+    t.state = 'drop'; t.vx = 0; t.vy = 0;   // the block it was stuck in got mined
+  }
+  if (t.y > H * T || t.x < 0 || t.x > W * T || t.t > 90) { G.trident = null; toast('Your trident came back to you', 2.5); return; }
+  if (t.state !== 'fly' && overlap(p, { x: t.x - 9, y: t.y - 12, w: 18, h: 24 })) {
+    G.trident = null; sfx('pop'); floatText(p.x + 5, p.y - 8, '🔱 picked up', '#5ee8e0');
+  }
+}
+function drawTrident(c, x, y, ang) {
+  c.save(); c.translate(x, y); c.rotate(ang);
+  c.fillStyle = '#2f8f86'; c.fillRect(-15, -0.75, 15, 1.5);
+  c.fillStyle = '#5ee8e0'; c.fillRect(-1, -3.5, 1.5, 7); c.fillRect(0, -3.5, 5, 1.2); c.fillRect(0, -0.6, 7, 1.2); c.fillRect(0, 2.3, 5, 1.2);
+  c.restore();
 }
 
 function breakTile(tx, ty) {
@@ -1232,10 +1330,28 @@ function hurtZombie(z, dmg, dir) {
   }
 }
 
+// Is Jamie holding his shield up towards whatever hit him? (dir = which way the hit pushes him)
+function shieldFacing(dir) {
+  const p = G.p;
+  return !!(p.blocking && G.st.shield > 0 && dir && p.facing === -dir);
+}
+
 // Returns true if Jamie actually got hurt (not while flashing after a hit).
 function hurtPlayer(d, dir, kb) {
   const p = G.p;
   if (p.invul > 0 || mode !== 'play' || G.flags.bossDead) return false;
+  if (d < 99 && shieldFacing(dir)) {
+    const r = shieldBlock(d, G.st.shieldHp);
+    G.st.shieldHp = r.shieldHp; p.kb = dir * (kb || 220) * 0.4; sfx('pop');
+    floatText(p.x + 5, p.y - 4, `🛡 ${d - r.taken}`, '#93c5fd');
+    if (r.broke) {
+      toast(`Your ${SHIELD_NAMES[G.st.shield]} Shield broke! Craft a new one (C)`, 3);
+      burst(p.x + 5 + p.facing * 8, p.y + 16, ['#a0703c', '#9a9ca3', '#e8e8ee'], 12); sfx('break');
+      G.st.shield = 0; G.st.shieldHp = 0;
+    }
+    if (r.taken <= 0) { p.invul = 0.4; return false; }
+    d = r.taken;
+  }
   if (d < 99) {
     const blocked = d - damageAfterArmour(d, G.st.armour);
     d -= blocked;
@@ -1254,6 +1370,7 @@ function respawn() {
   toast('Ouch! Respawning… you keep all your stuff', 3);
   Object.assign(p, { x: G.checkpoint.x, y: G.checkpoint.y, vx: 0, vy: 0, kb: 0, hp: p.max, food: HUNGER_MAX, sat: START_SAT, ex: 0, invul: 2 });
   G.effects = { slow: 0, weak: 0, hungry: 0 };
+  G.trident = null;
   G.cam.x = clamp(p.x - VW / 2, 0, W * T - VW);
   const b = G.boss;
   if (G.flags.arena && b && b.state === 'fight') {
@@ -1482,7 +1599,7 @@ function updateProj(dt) {
       if (G.boss && G.boss.state === 'fight' && overlap(box, G.boss)) { hurtBoss(dmg); pr.life = 0; }
     } else if (overlap(box, p)) {
       pr.life = 0;
-      if (pr.type === 'snow') { burst(pr.x, pr.y, '#ffffff', 8, 50); if (!G.flags.bossDead) applyEffect('slow'); continue; }
+      if (pr.type === 'snow') { burst(pr.x, pr.y, '#ffffff', 8, 50); if (shieldFacing(Math.sign(pr.vx) || 1)) floatText(p.x + 5, p.y - 4, '🛡', '#93c5fd'); else if (!G.flags.bossDead) applyEffect('slow'); continue; }
       if (hurtPlayer(3, Math.sign(pr.vx) || 1) && pr.fx) applyEffect(pr.fx);
       if (pr.type === 'egg') hatch(pr.x, pr.y - 20);
     }
@@ -1517,7 +1634,7 @@ function drawPortal(c, o) {
 }
 
 // ── Rendering: world ──────────────────────────────────────────────────────
-const SLOT_RECTS = [0, 1, 2, 3].map(i => ({ x: VW / 2 - 50 + i * 25, y: VH - 27, w: 23, h: 23 }));
+const SLOT_RECTS = [0, 1, 2, 3, 4].map(i => ({ x: VW / 2 - 62 + i * 25, y: VH - 27, w: 23, h: 23 }));
 const SKIES = { day: ['#5fb3f0', '#cdeefe', '#86c79a', '#ffffff'], snow: ['#9db8cf', '#e8f1f7', '#e4edf3', '#dbe5ec'], desert: ['#f0a25a', '#fde7b0', '#e3c27a', null] };
 
 function drawSky(camX, camY, sky) {
@@ -1605,9 +1722,20 @@ function renderWorld() {
   }
   const p = G.p;
   if (!(p.invul > 0 && (frameN >> 2) % 2)) {
-    const tool = G.slot === 0 ? (G.st.sword ? 'sword' : 'fist') : G.slot === 1 ? (G.st.pick ? 'pick' : 'fist') : G.slot === 2 ? (G.st.bow ? 'bow' : null) : 'block';
-    const tier = G.slot === 0 ? G.st.sword : G.slot === 1 ? G.st.pick : 0;
+    const tool = p.blocking ? null : G.slot === 0 ? (G.st.sword ? 'sword' : 'fist') : G.slot === 1 ? (G.st.pick ? 'pick' : 'fist') : G.slot === 2 ? (G.st.bow ? 'bow' : null) : G.slot === 4 ? (G.st.trident && !G.trident ? 'trident' : 'fist') : 'block';
+    const tier = G.slot === 0 ? G.st.sword : G.slot === 1 ? G.st.pick : G.slot === 4 ? 4 : 0;
     drawPerson(c, p.x, p.y, 'jamie', { facing: p.facing, walk: p.walk, tool, tier, swingT: p.swing, armour: G.st.armour });
+    if (p.blocking) {
+      const [face, rim] = SHIELD_COLS[G.st.shield], sx = p.facing > 0 ? p.x + p.w + 1 : p.x - 6;
+      c.fillStyle = rim; c.fillRect(sx, p.y + 9, 5, 14);
+      c.fillStyle = face; c.fillRect(sx + 1, p.y + 10, 3, 12);
+      c.fillStyle = rim; c.fillRect(sx + 2, p.y + 13, 1, 6);
+    }
+  }
+  if (G.trident) {
+    const t = G.trident;
+    drawTrident(c, t.x, t.y, t.ang);
+    if (t.state !== 'fly' && (frameN >> 4) % 2) { c.fillStyle = '#5ee8e0'; c.fillRect(t.x - 1, t.y - 18, 3, 5); c.fillRect(t.x - 3, t.y - 15, 7, 2); }
   }
   // projectiles
   for (const pr of G.proj) {
@@ -1677,18 +1805,27 @@ function drawHUD() {
     c.font = 'bold 7px ui-monospace, Menlo, monospace'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#f0ede6';
     c.fillText('-' + G.st.armour, 125, 12.5);
   }
+  if (G.st.shield) {
+    const [face, rim] = SHIELD_COLS[G.st.shield], k = G.st.shieldHp / SHIELD_HP[G.st.shield];
+    c.fillStyle = 'rgba(10,10,20,.55)'; c.fillRect(108, 21, 40, 14);
+    c.fillStyle = rim; c.fillRect(111, 23, 8, 10); c.fillStyle = face; c.fillRect(112, 24, 6, 8);
+    c.fillStyle = '#3a1620'; c.fillRect(122, 26, 23, 4);
+    c.fillStyle = k > 0.5 ? '#4ade80' : k > 0.25 ? '#f97316' : '#ef4444'; c.fillRect(122, 26, 23 * k, 4);
+  }
   // inventory
-  const inv = [['wood', TEX[6][0]], ['stone', TEX[3][0]], ['coal', TEX[4][0]], ['iron', TEX[5][0]], ['dirt', TEX[2][0]], ['leather', 'leather'], ['beef', 'beef'], ['seeds', 'seeds'], ['bone', 'bone'], ['wheat', 'wheat'], ['arrows', null]];
-  const ix = VW - 6 - inv.length * 26;
-  c.fillStyle = 'rgba(10,10,20,.55)'; c.fillRect(ix - 3, 4, inv.length * 26 + 5, 16);
+  const inv = [['wood', TEX[6][0]], ['stone', TEX[3][0]], ['coal', TEX[4][0]], ['iron', TEX[5][0]], ['dirt', TEX[2][0]], ['leather', 'leather'], ['beef', 'beef'], ['seeds', 'seeds'], ['bone', 'bone'], ['wheat', 'wheat'], ['diamond', 'diamond'], ['gold', 'gold'], ['arrows', null]];
+  const ix = VW - 6 - inv.length * 23;
+  c.fillStyle = 'rgba(10,10,20,.55)'; c.fillRect(ix - 3, 4, inv.length * 23 + 5, 16);
   c.font = 'bold 7px ui-monospace, Menlo, monospace'; c.textAlign = 'left'; c.textBaseline = 'middle';
   inv.forEach(([k, tex], i) => {
-    const x = ix + i * 26;
+    const x = ix + i * 23;
     if (tex === 'leather') { c.fillStyle = '#8b5a2b'; c.fillRect(x, 8, 10, 8); c.fillStyle = '#a8744a'; c.fillRect(x + 2, 9, 3, 2); c.fillStyle = '#6b4226'; c.fillRect(x, 15, 10, 1); }
     else if (tex === 'beef') { c.fillStyle = '#c0392b'; c.fillRect(x + 1, 8, 8, 8); c.fillStyle = '#f4c2c2'; c.fillRect(x + 3, 10, 4, 2); c.fillStyle = '#f4f1ea'; c.fillRect(x + 7, 13, 3, 2); }
     else if (tex === 'seeds') { c.fillStyle = '#7bd462'; c.fillRect(x + 1, 10, 2, 2); c.fillRect(x + 5, 8, 2, 2); c.fillRect(x + 4, 13, 2, 2); c.fillStyle = '#c9a227'; c.fillRect(x + 8, 11, 2, 2); }
     else if (tex === 'bone') { c.fillStyle = '#e8e4d8'; c.fillRect(x + 2, 11, 6, 2); c.fillRect(x, 9, 3, 2); c.fillRect(x, 13, 3, 2); c.fillRect(x + 7, 9, 3, 2); c.fillRect(x + 7, 13, 3, 2); }
     else if (tex === 'wheat') { c.fillStyle = '#8a6a1e'; c.fillRect(x + 4, 8, 1, 9); c.fillStyle = '#e2b53a'; for (const yy of [8, 10, 12]) { c.fillRect(x + 2, yy, 2, 2); c.fillRect(x + 5, yy + 1, 2, 2); } }
+    else if (tex === 'diamond') { c.fillStyle = '#2fb3ab'; c.fillRect(x + 1, 10, 8, 3); c.fillRect(x + 3, 13, 4, 2); c.fillRect(x + 4, 15, 2, 1); c.fillStyle = '#5ee8e0'; c.fillRect(x + 2, 8, 6, 3); c.fillStyle = '#d6fffb'; c.fillRect(x + 3, 9, 2, 1); }
+    else if (tex === 'gold') { c.fillStyle = '#c99a1e'; c.fillRect(x, 10, 10, 6); c.fillStyle = '#f5c542'; c.fillRect(x + 1, 9, 8, 5); c.fillStyle = '#fff1a8'; c.fillRect(x + 2, 10, 3, 1); }
     else if (tex) c.drawImage(tex, x, 7, 10, 10);
     else { c.strokeStyle = '#d6b98a'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x + 1, 16); c.lineTo(x + 9, 8); c.stroke(); c.fillStyle = '#e8e8ee'; c.fillRect(x + 8, 7, 2, 2); }
     c.fillStyle = G.st[k] > 0 ? '#f0ede6' : '#6b6478'; c.fillText(String(G.st[k]), x + 12, 12.5);
@@ -1711,7 +1848,7 @@ function drawHUD() {
     c.fillText(`${BOSS_NAME[b.kind]} ${'★'.repeat(b.phase)}`, VW / 2, by + 5.5);
   }
   // hotbar
-  const names = ['Sword', 'Pickaxe', 'Bow', 'Blocks'];
+  const names = ['Sword', 'Pickaxe', 'Bow', 'Blocks', 'Trident'];
   SLOT_RECTS.forEach((r, i) => {
     const sel = G.slot === i;
     c.fillStyle = sel ? 'rgba(245,166,35,.35)' : 'rgba(10,10,20,.65)'; c.fillRect(r.x, r.y, r.w, r.h);
@@ -1720,7 +1857,8 @@ function drawHUD() {
     if (i === 0) { map = G.st.sword ? 'sword' : 'fist'; tier = G.st.sword; }
     else if (i === 1) { map = G.st.pick ? 'pick' : 'fist'; tier = G.st.pick; }
     else if (i === 2) { map = 'bow'; dim = !G.st.bow; }
-    else { map = 'block'; dim = G.st.dirt + G.st.stone === 0; }
+    else if (i === 3) { map = 'block'; dim = G.st.dirt + G.st.stone === 0; }
+    else { map = 'trident'; tier = 4; dim = !G.st.trident || !!G.trident; }
     c.globalAlpha = dim ? 0.3 : 1;
     drawMap(c, TOOL_MAPS[map], toolPal(tier), r.x + 3.5, r.y + 3.5, false, false, 2);
     c.globalAlpha = 1;
@@ -1729,9 +1867,10 @@ function drawHUD() {
     if (i === 3) { c.textAlign = 'right'; c.fillText(String(G.st.dirt + G.st.stone), r.x + r.w - 2, r.y + r.h - 4); }
   });
   c.font = 'bold 7px -apple-system, Segoe UI, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#f0ede6';
-  const toolName = G.slot === 0 ? (G.st.sword ? TIER_NAMES[G.st.sword] + ' Sword' : 'Fists') : G.slot === 1 ? (G.st.pick ? TIER_NAMES[G.st.pick] + ' Pickaxe' : 'Hands (mine)') : names[G.slot];
+  const toolName = G.slot === 0 ? (G.st.sword ? TIER_NAMES[G.st.sword] + ' Sword' : 'Fists') : G.slot === 1 ? (G.st.pick ? TIER_NAMES[G.st.pick] + ' Pickaxe' : 'Hands (mine)') :
+    G.slot === 4 ? (!G.st.trident ? 'Trident (craft one: 4 diamond + 3 iron)' : G.trident ? 'Trident (go and pick it up!)' : 'Trident: stab close, throw far') : names[G.slot];
   c.fillText(toolName, VW / 2, VH - 33);
-  c.textAlign = 'left'; c.fillStyle = 'rgba(240,237,230,.6)'; c.fillText(`Level ${G.level} · C = craft · E = eat`, 6, VH - 10);
+  c.textAlign = 'left'; c.fillStyle = 'rgba(240,237,230,.6)'; c.fillText(`Level ${G.level} · C craft · E eat${G.st.shield ? ' · Q shield' : ''}`, 6, VH - 10);
   c.textAlign = 'right'; c.fillText('⏱ ' + formatTime(G.time), VW - 6, VH - 10);
   if (G.toast) {
     c.font = 'bold 9px -apple-system, Segoe UI, sans-serif'; c.textAlign = 'center';
@@ -1974,13 +2113,16 @@ function togglePause() {
 function clearInput() { for (const k in keys) keys[k] = false; pointer.down = false; for (const b of document.querySelectorAll('.touch button')) b.classList.remove('on'); }
 
 // Crafting
-const LABEL = { wood: '🪵 wood', stone: '🪨 stone', coal: '⚫ coal', iron: '🟠 iron', leather: '🟫 leather', bone: '🦴 bone', seeds: '🌱 seeds' };
+const LABEL = { diamond: '💎 diamond', gold: '🟡 gold', wood: '🪵 wood', stone: '🪨 stone', coal: '⚫ coal', iron: '🟠 iron', leather: '🟫 leather', bone: '🦴 bone', seeds: '🌱 seeds' };
 function openCraft() { if (mode !== 'play') return; mode = 'craft'; clearInput(); renderCraft(); showOverlay('craftOv'); }
 function closeCraft() { if (mode !== 'craft') return; mode = 'play'; showOverlay(null); }
 function renderCraft() {
   const s = G.st;
-  $('haveLine').textContent = `You have: 🪵 ${s.wood} · 🪨 ${s.stone} · ⚫ ${s.coal} · 🟠 ${s.iron} · 🟫 ${s.leather} · 🍖 ${s.beef} · 🌱 ${s.seeds} · 🦴 ${s.bone} · 🌾 ${s.wheat} · ➶ ${s.arrows}`;
+  $('haveLine').textContent = `You have: 🪵 ${s.wood} · 🪨 ${s.stone} · ⚫ ${s.coal} · 🟠 ${s.iron} · 🟫 ${s.leather} · 🍖 ${s.beef} · 🌱 ${s.seeds} · 🦴 ${s.bone} · 🌾 ${s.wheat}${s.diamond || G.level >= 2 ? ` · 💎 ${s.diamond}` : ''}${s.gold || G.level >= 3 ? ` · 🟡 ${s.gold}` : ''} · ➶ ${s.arrows}`;
+  // Diamond things show up from Level 2 (the tundra), gold things from Level 3 (the desert).
+  const hidden = (r) => (r.cost.diamond && G.level < 2 && !s.diamond) || (r.cost.gold && G.level < 3 && !s.gold);
   $('recipeList').innerHTML = RECIPES.map((r, i) => {
+    if (hidden(r)) return '';
     const cc = canCraft(r, s);
     const cost = Object.entries(r.cost).map(([k, n]) => `<span class="${(s[k] || 0) >= n ? 'ok' : 'no'}">${n} ${LABEL[k]}</span>`).join(' + ');
     return `<div class="recipe ${cc.reason}"><span class="ricon">${r.icon}</span><div class="rinfo"><b>${r.name}</b><small>${r.desc}</small><div class="rcost">${cost}</div></div>` +
@@ -1991,7 +2133,8 @@ $('recipeList').addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-i]'); if (!btn) return;
   const r = RECIPES[+btn.dataset.i], next = craft(r, G.st); if (!next) return;
   G.st = next; sfx('craft');
-  if (r.give.sword) G.slot = 0; else if (r.give.pick) G.slot = 1; else if (r.give.bow || r.give.arrows) G.slot = 2;
+  if (r.give.sword) G.slot = 0; else if (r.give.pick) G.slot = 1; else if (r.give.bow || r.give.arrows) G.slot = 2; else if (r.give.trident) G.slot = 4;
+  if (r.give.shield) tipOnce('shield', 'Hold Q, Shift or right-click to raise your shield');
   toast(`Crafted ${r.name}!`, 2);
   renderCraft();
 });
@@ -2021,7 +2164,7 @@ $('tCraft').addEventListener('pointerdown', (e) => { e.preventDefault(); mode ==
 $('muteBtn').onclick = () => { muted = !muted; $('muteBtn').textContent = muted ? '🔇' : '🔊'; if (muted && 'speechSynthesis' in window) speechSynthesis.cancel(); };
 
 // Input
-const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', Space: 'jump', ArrowDown: 'down', KeyS: 'down', KeyJ: 'use', KeyF: 'use', KeyK: 'use' };
+const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', Space: 'jump', ArrowDown: 'down', KeyS: 'down', KeyJ: 'use', KeyF: 'use', KeyK: 'use', KeyQ: 'block', ShiftLeft: 'block', ShiftRight: 'block' };
 window.addEventListener('keydown', (e) => {
   if (mode === 'title' && (e.code === 'Enter')) { startGame(1); return; }
   if (mode === 'intro' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { e.preventDefault(); beginPlay(); return; }
@@ -2031,7 +2174,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') { eat(); return; }
   if (e.code === 'Escape') { if (mode === 'craft') closeCraft(); else togglePause(); return; }
   if (e.code === 'KeyP') { togglePause(); return; }
-  if (mode === 'play' && /^Digit[1-4]$/.test(e.code)) { G.slot = +e.code.slice(5) - 1; return; }
+  if (mode === 'play' && /^Digit[1-5]$/.test(e.code)) { G.slot = +e.code.slice(5) - 1; return; }
   const k = KEYMAP[e.code];
   if (k) { if (mode === 'play') keys[k] = true; e.preventDefault(); }
 });
@@ -2048,6 +2191,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (mode === 'intro') { beginPlay(); return; }
   if (mode === 'outro') { if (scene.t > 8) showWin(); return; }
   if (mode !== 'play') return;
+  if (e.button === 2) { keys.block = true; return; }
   const hit = SLOT_RECTS.findIndex(r => pointer.sx >= r.x && pointer.sx <= r.x + r.w && pointer.sy >= r.y && pointer.sy <= r.y + r.h);
   if (hit >= 0) { G.slot = hit; return; }
   pointer.down = true;
@@ -2055,9 +2199,9 @@ cv.addEventListener('pointerdown', (e) => {
 });
 cv.addEventListener('pointermove', (e) => { setAim(e); pointer.over = true; });
 cv.addEventListener('pointerleave', () => { pointer.over = false; });
-for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, () => { pointer.down = false; });
+for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, (e) => { if (e.button === 2) keys.block = false; else pointer.down = false; });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
-cv.addEventListener('wheel', (e) => { if (mode !== 'play') return; e.preventDefault(); G.slot = (G.slot + (e.deltaY > 0 ? 1 : 3)) % 4; }, { passive: false });
+cv.addEventListener('wheel', (e) => { if (mode !== 'play') return; e.preventDefault(); G.slot = (G.slot + (e.deltaY > 0 ? 1 : 4)) % 5; }, { passive: false });
 
 if ('ontouchstart' in window || navigator.maxTouchPoints > 0) $('touch').classList.add('show');
 for (const b of document.querySelectorAll('.touch button[data-k]')) {
