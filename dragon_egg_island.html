@@ -42,6 +42,24 @@ canvas{display:block;margin:auto;image-rendering:pixelated;max-width:100%}
 @media(orientation:portrait){#field{width:100%;left:0;margin:5vh auto auto}#pad,#puff{bottom:4%}#hud{flex-wrap:wrap;height:auto;justify-content:center}}
 }
 @media(max-height:480px){.card{font-size:13px}.card canvas{height:20vh}.grid canvas{height:12vh}button{padding:.4em .7em}h2{font-size:1.25em}}
+button[aria-pressed=true]{background:#146457;border-color:#66efbe}
+.choices{margin:10px auto}.choices b,#fact strong{color:#ffe173}
+#feast{position:relative;width:min(100%,100dvh,820px);margin:auto}
+#feast canvas{width:100%;border-radius:18px}
+.seat{position:absolute;background:transparent;border:2px solid transparent;margin:0;padding:0;transform:translate(-50%,-50%);box-shadow:none;width:12.5%;height:22%;border-radius:50%}
+.seat:active{transform:translate(-50%,-50%)}
+#fact{min-height:3em;display:flex;align-items:center;justify-content:center;gap:6px}
+#fact button{padding:.3em}
+#hud button{min-height:36px;min-width:36px}
+#play #puff{padding:0;font-size:20px}
+@media(max-height:480px){
+ #feast{width:min(98%,calc(200dvh - 272px))}
+ #fact{font-size:13px;min-height:34px}
+ #fact button{margin:0}
+ #hud{font-size:clamp(11px,1.85vw,15px)}
+ #hud button{padding:3px}
+}
+@media(prefers-reduced-motion:reduce){.card{animation:none}}
 </style></head><body><main id="app"></main>
 <script>
 'use strict';
@@ -127,6 +145,12 @@ const CARDS=[
  ['Nimbus','#c7b2ff',3,4,3,'Mistook a cloud for candyfloss.'],
  ['Sparky','#ffdb47',5,5,5,'Charges socks by dancing.']
 ];
+function partySeats(s){
+ return CARDS.map(([name],i)=>i).filter(i=>s.eggs[CARDS[i][0]]).map((i,n)=>{
+   const side=n%2?1:-1;
+   return {i,x:300+side*(175+80*(Math.floor(n/2)%2)),y:49+68*Math.floor(n/4)};
+ });
+}
 function migrateSave(raw){
   let v=raw;
   try{if(typeof v==='string')v=JSON.parse(v)}catch{v=null}
@@ -136,7 +160,7 @@ function migrateSave(raw){
     gems:Number.isSafeInteger(v?.gems)&&v.gems>0?v.gems:0,
     unlocked:eggs.Zephyr?6:eggs.Boulder?5:eggs.Sprout?4:eggs.Splash?3:eggs.Ember?2:1,
     trophy:v?.trophy===true,
-    settings:{muted:v?.settings?.muted===true},seen:!!v?.seen,rooms:[0,1,2,3,4,5].map(i=>[1,2,3,4].includes(v?.rooms?.[i])?v.rooms[i]:0)};
+    settings:{muted:v?.settings?.muted===true,slow:v?.settings?.slow===true,contrast:v?.settings?.contrast===true},seen:!!v?.seen,rooms:[0,1,2,3,4,5].map(i=>[1,2,3,4].includes(v?.rooms?.[i])?v.rooms[i]:0)};
 }
 const ISLANDS=[
  {name:'Meadow',color:'#87cc58',rooms:[
@@ -471,6 +495,7 @@ const app=document.querySelector('main'), key='dragonEggIsland.v1';
 let save=migrateSave(),volatile=false;
 try{save=migrateSave(localStorage.getItem(key))}catch{volatile=true}
 function persist(){try{localStorage.setItem(key,JSON.stringify(save))}catch{volatile=true}}
+const quietMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 let audio,mode,held='',repeat=0,clock=0;
 function sound(freq=660,delay=0,len=.15){
  if(save.settings.muted)return;
@@ -510,14 +535,25 @@ function show(m,html){
 const go=(label,action)=>'<button class="go" onclick="'+action+'">'+label+'</button>';
 const bookBtn='<button onclick="book()">📖 Card Book</button>';
 function title(){
- show('title','<nav><a href="adventure-games.html">← Adventure Games</a>'+mute()+'<button onclick="settings()">⚙️</button></nav>'+
+ show('title','<nav><a href="adventure-games.html">← Adventure Games</a>'+mute()+'<button aria-label="Settings" onclick="settings()">⚙️</button></nav>'+
  '<h1>Dragon Egg Island'+(save.trophy?' 🏆':'')+'</h1><canvas class="banner" width="480" height="156"></canvas><p>'+
  go(save.seen?'▶ Play':'▶ Start','begin()')+bookBtn+'</p><small>⬅️ ↑ ↓ ➡️ Move　·　Space 💨 Puff　·　Esc Ⅱ</small>'+
  (volatile?'<p>Saving unavailable</p>':''));
  banner(2);
 }
+function options(){
+ return '<div class="choices">'+[['slow','🐢 Slow mode'],['contrast','◐ Bold numbers']].map(([k,title])=>
+   '<button data-option="'+k+'" aria-pressed="'+save.settings[k]+'">'+title+' <b>'+(save.settings[k]?'✓':'–')+'</b></button>').join('')+'</div>';
+}
+app.addEventListener('click',e=>{
+ const b=e.target.closest('[data-option]');if(!b)return;
+ const k=b.dataset.option;
+ save.settings[k]=!save.settings[k];persist();
+ b.setAttribute('aria-pressed',save.settings[k]);
+ b.querySelector('b').textContent=save.settings[k]?'✓':'–';sound(620);
+});
 function settings(){
- show('settings','<h2>Settings</h2>'+mute()+'<button onclick="story(0)">📜 Story</button><button onclick="confirmReset()">Start again</button><p>'+go('← Back','title()')+'</p>');
+ show('settings','<h2>Settings</h2>'+options()+mute()+'<button onclick="story(0)">📜 Story</button><button onclick="confirmReset()">Start again</button><p>'+go('← Back','title()')+'</p>');
 }
 function confirmReset(){
  show('reset','<h2>Erase all your dragons?</h2>'+read('Erase all your dragons?')+go('Keep them!','title()')+'<button onclick="save=migrateSave();persist();title()">Erase everything</button>');
@@ -530,7 +566,7 @@ function story(i){
  banner(i);
 }
 function hub(){
- show('hub','<nav><button onclick="title()">🏠</button><h2>Egg Islands</h2>'+bookBtn+mute()+'</nav><div class="grid">'+ISLANDS.map((is,i)=>{
+ show('hub','<nav><button onclick="title()">🏠</button><h2>Egg Islands</h2>'+(save.trophy?'<button onclick="victory()">🍕 Party</button>':'')+bookBtn+mute()+'</nav><div class="grid">'+ISLANDS.map((is,i)=>{
    let open=islandUnlocked(save,i+1);
    const status=is.boss?(save.trophy?'🏆 Beaten! ▶':'👑 Boss! ▶'):'🥚 '+islandStars(save,i+1)+'/3　'+(save.sausages[i+1]?'🌭':'')+(newSecret(i)?' ✨':'')+' ▶';
    return '<button '+(open?'onclick="enter('+i+')"':'disabled')+'><canvas width="160" height="94"></canvas>'+is.name+
@@ -551,18 +587,41 @@ function book(){
  show('book','<nav>'+go('← Map','hub()')+'<h2>Card Book</h2>'+mute()+'</nav><div class="grid book">'+CARDS.map(([name],i)=>'<button '+(save.eggs[name]?'onclick="card('+i+',false)"':'disabled')+'><canvas width="90" height="80"></canvas>'+(save.eggs[name]?name:'?')+'</button>').join('')+'</div>');
  app.querySelectorAll('canvas').forEach((el,i)=>dragon(el.getContext('2d'),45,40,4,i,!save.eggs[CARDS[i][0]]));
 }
+let portrait=0;
+const abilities=['Melt ice. Burn brambles!','Put out fires!','Grow a bridge!','Smash cracked rocks!','Spin fans. Make clouds!'];
+function drawCard(){
+ const c=app.querySelector('canvas').getContext('2d'),i=portrait,g=Math.floor(i/3),t=quietMotion?1.2:clock;
+ const col=CARDS[i][1],glow=c.createRadialGradient(85,78,10,85,78,89);
+ glow.addColorStop(0,col+'99');glow.addColorStop(1,col+'00');box(c,0,0,240,148,'#141d3a');box(c,0,0,240,148,glow);
+ for(let j=0;j<15;j++){
+   const size=2+Math.sin(t*3+j);
+   box(c,(j*41+10)%235,(j*61+6)%143,size,size,col);
+ }
+ oval(c,83,133,58,7,'#10152c');
+ dragon(c,82,77+Math.sin(t*3)*3,7,i);
+ // A different breath for each family. Bonus cards keep the family colours.
+ for(let j=0;j<12;j++){
+   const u=(t*.65+j/12)%1,x=144+u*84,y=78+Math.sin(u*8+t*3)*u*16;
+   if(g===0)box(c,x,y-u*18,12-u*8,10-u*6,j%2?'#ff7636':'#ffdc54');
+   if(g===1){oval(c,x,y+28*u*u,6,6,'#58cbff');oval(c,x-2,y-2,2,2,'white')}
+   if(g===2){box(c,x,y,9,4,'#56ab52');oval(c,x,y+(j%2?6:-6),4,7,j%2?'#affc51':'#65db5a')}
+   if(g===3){box(c,x,y+(j%3-1)*u*28,9,9,'#c18c68');box(c,x,y+(j%3-1)*u*28,8,3,'#f8d692')}
+   if(g===4)oval(c,x,y+Math.cos(12*u)*20*u,8-u*4,2,'#bcecff');
+ }
+}
 function card(i,fresh){
  const [name,col,a,b,c,fact]=CARDS[i];
- show('card','<div class="card" style="border-color:'+col+'"><h2>'+(fresh?'✨ ':'')+name+'</h2><canvas width="180" height="144"></canvas>'+
+ show('card','<div class="card" style="border-color:'+col+'"><h2>'+(fresh?'✨ ':'')+name+'</h2><canvas width="240" height="148" style="border-radius:14px"></canvas>'+
+ (i%3===0?'<small>'+abilities[i/3]+read(abilities[i/3])+'</small>':'')+
  ['Speed','Snore Volume','Sausage Appetite'].map((s,j)=>'<div class="stat">'+s+'<b>'+'★'.repeat([a,b,c][j])+'</b></div>').join('')+
  '<p>'+fact+read(name+'. '+fact)+'</p></div>'+ (fresh?go('▶ Explore','resume()')+'<button onclick="hub()">🗺 Map</button>':go('📖 Back','book()')));
- dragon(app.querySelector('canvas').getContext('2d'),90,72,8,i);
+ portrait=i;drawCard();
 }
 // Boss fights only send you home to the nest; puzzle rooms also reset.
-function unstick(){if(boss){Object.assign(hero,hero.nest);shots=[]}else resetRoom();resume()}
+function unstick(){if(boss){Object.assign(hero,hero.nest,{hp:hero.max,inv:1.5});shots=[];trail=[]}else resetRoom();resume()}
 function pause(){
  if(mode!=='play')return;
- show('pause','<h2>Paused</h2>'+go('▶ Play','resume()')+'<button onclick="unstick()">🌀 I’m stuck!</button><p><button onclick="hub()">🗺 Map</button>'+bookBtn+mute()+'</p><small>WASD / arrows · Space / Enter to Puff</small>');
+ show('pause','<h2>Paused</h2>'+options()+go('▶ Play','resume()')+'<button onclick="unstick()">🌀 I’m stuck!</button><p><button onclick="hub()">🗺 Map</button>'+bookBtn+mute()+'</p><small>WASD / arrows · Space / Enter to Puff</small>');
 }
 // Pixel sprites, with one palette per hatchling.
 function box(c,x,y,w,h,color){c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),w,h)}
@@ -598,6 +657,15 @@ function dragon(c,x,y,z,i=-1,dark=false,flip=false){
    if(g===2){px(-1,10,'#3aa84a');px(-1,9,'#7be05a');px(0,8,'#3aa84a');if(v)px(-2,11,'#7be05a')}
    if(g===3)for(let k=0;k<3;k++){px(6+k*2,1,'#6f6a6a');px(6+k*2,0,'#9a9494');if(v===1)px(7+k*2,0,'#ff7a2e')}
    if(g===4){for(let k=0;k<4;k++)px(9+k,3-k+(v===2?0:1),'#f5f3ff');px(10,4,'#d8d2ff');px(11,3,'#d8d2ff');px(12,2,'#d8d2ff')}
+   if(g===4){
+     for(let k=0;k<5;k++)for(let j=0;j<5-k;j++)px(5-k,6-k-j,'#b9adff');
+     for(let k=0;k<5;k++)px(5-k,6-k,'#fff3fa');
+   }
+   if(g===3||g===1)for(let k=0;k<3;k++){
+     const col=g===1?'#c3f6ff':v===1?'#ff9145':'#9d867a';
+     px(5+k*3,-1,col);px(6+k*3,0,col);px(5+k*3,0,col);
+   }
+   if(g===2)for(let j=0;j<3;j++){px(-1+j,8-j,'#46c262');px(j,8-j,'#acf663')}
    if(!dark)label(c,['♥','❄','♣','◆','✦'][g],-2,0,4,'#fff');
  }
  c.restore();
@@ -647,6 +715,7 @@ function banner(i){
 // ===== ROOM LOGIC (copied verbatim into tests/dragon-egg-island.test.js) =====
 // Room state. Only loot, unlocked gates and the last room survive a visit.
 const dirs={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
+let impact=null;
 let island,index,level,map,hero,foes,shots,trail,lit,seq,misses,gate,ctx,flash,message,until,slide,shake,rafts,boss;
 const at=(x,y)=>map[y]?.[x]??'#', id=(x,y)=>[island,index,x,y].join('/'), roomKey=()=>island+'/'+index;
 const valueAt=(x,y)=>stoneValue(at(x,y),level.values);
@@ -659,7 +728,7 @@ function resetRoom(){
 }
 function loadRoom(n,back=false){
  const old=hero;
- index=n;level=ISLANDS[island].rooms[n];gate=level.gates['='];
+ impact=null;index=n;level=ISLANDS[island].rooms[n];gate=level.gates['='];
  map=level.map.map(r=>[...r]);foes=[];shots=[];trail=[];lit=new Set();seq=[];misses=0;flash=null;message='';until=shake=0;slide=null;held='';rafts=[];boss=null;
  save.rooms[island]=n;persist();
  const max=3+mains.filter(m=>save.eggs[m]).length;
@@ -770,6 +839,9 @@ function puff(){
    let f=foes.find(f=>f.x===u&&f.y===v);
    if(f){hurt(f);return}
    if(effect){
+     if(boss&&Math.max(Math.abs(u-boss.x),Math.abs(v-boss.y))===1){
+       impact={x:u,y:v,start:clock};sound(980,0,.05);sound(370,.035,.075);sound(88,.06,.22);
+     }
      flash.col=CARDS.find(c=>c[0]===effect)[1];
      if(t==='W'){
        map[v][u]='w';
@@ -801,8 +873,10 @@ function hurtBoss(){
  const before=boss.phase;
  Object.assign(boss,bossAfterHit(boss),{stun:1.2});sound(180);sound(120,.1);shake=clock+.4;
  if(boss.beaten){foes=[];shots=[];save.trophy=true;persist();win();victory();return}
- if(boss.phase===before){say('👑 Ouch!',1);return}
+ if(boss.phase===before){say('💨 One more Puff!',1.3);return}
  // New phase: King Grumble stomps you back to the nest and grows a new shield.
+ [392,494,587,784].forEach((note,k)=>sound(note*(1+boss.phase*.1),.14+k*.09,.19));
+ held='';
  const shield=BOSS_SHIELDS[boss.phase];
  Object.assign(hero,hero.nest);trail=[];shots=[];
  for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)if((i||j)&&'.BFC'.includes(at(boss.x+i,boss.y+j)))map[boss.y+j][boss.x+i]=shield||'.';
@@ -820,7 +894,9 @@ function hit(dx,dy){
 function contact(){
  if(foes.some(f=>f!==boss&&!f.stun&&f.x===hero.x&&f.y===hero.y))hit(-hero.dx,-hero.dy);
 }
+// Keep controls, recovery and puzzles at normal speed.
 function tick(dt){
+ const worldDt=dt*(save.settings.slow ? .6 : 1);
  clock+=dt;hero.inv=Math.max(0,hero.inv-dt);
  if(message&&clock>until){message='';refresh()}
  if(slide){
@@ -829,26 +905,29 @@ function tick(dt){
  }else if(held&&(repeat-=dt)<=0){repeat=.155;move(...dirs[held])}
  if(mode!=='play')return;
  rafts=rafts.map(r=>{
-   if((r.wait-=dt)>0)return r;
+   if((r.wait-=worldDt)>0)return r;
    const next=raftStep(map,r),riding=hero.x===r.x&&hero.y===r.y;
-   if(riding){hero.x=next.x;hero.y=next.y;trail=[]}
+   if(riding){
+     if(next.x===r.x&&next.y===r.y){sound(247);sound(370,.09);say('🪨 Step off now!',1.4)}
+     else sound(82,0,.22);
+     hero.x=next.x;hero.y=next.y;trail=[]}
    return next;
  });
  for(const f of foes){
    f.stun=Math.max(0,f.stun-dt);if(f.stun)continue;
    const dx=hero.x-f.x,dy=hero.y-f.y;
    if(f.type==='k'){
-     if((f.throwIn-=dt)<=0){
+     if((f.throwIn-=worldDt)<=0){
        const horiz=Math.abs(dx)>=Math.abs(dy);
        shots.push({x:f.x,y:f.y,dx:horiz?Math.sign(dx)||-1:0,dy:horiz?0:Math.sign(dy),goo:true});
        f.throwIn=3.2-f.phase*.4;
      }
    }else if(f.type==='b'){
-     if((f.throwIn-=dt)<=0){
+     if((f.throwIn-=worldDt)<=0){
        const horiz=Math.abs(dx)>=Math.abs(dy);
        shots.push({x:f.x,y:f.y,dx:horiz?Math.sign(dx)||1:0,dy:horiz?0:Math.sign(dy)});f.throwIn=3;
      }
-   }else if((f.wait-=dt)<=0){
+   }else if((f.wait-=worldDt)<=0){
      f.wait=.74;
      let [a,b]=[f.dx,0];
      if(f.type==='s')[a,b]=Object.values(dirs)[Math.floor(Math.random()*4)];
@@ -858,7 +937,7 @@ function tick(dt){
  }
  contact();
  shots=shots.filter(s=>{
-   s.x+=s.dx*dt*(s.goo?2.2:2.6);s.y+=s.dy*dt*(s.goo?2.2:2.6);
+   s.x+=s.dx*worldDt*(s.goo?2.2:2.6);s.y+=s.dy*worldDt*(s.goo?2.2:2.6);
    const t=at(Math.round(s.x),Math.round(s.y));
    if(s.goo?t==='#':'#~KOBIF:CWw='.includes(t))return false;
    if(Math.hypot(hero.x-s.x,hero.y-s.y)<.65){hit(s.dx,s.dy);return false}
@@ -883,6 +962,7 @@ function setHTML(sel,s){let el=document.querySelector(sel);if(el.dataset.last!==
 function refresh(){
  if(mode!=='play')return;
  let hint=boss?BOSS_HINTS[boss.phase]:level.hint;
+ if(boss&&boss.phase<3&&boss.hp===1)hint='💨 One more Puff!';
  if(island===0&&index===0&&hero.x>=6&&foes.length)hint='💨 Puff the purple blob!';
  if(island===0&&index===1&&save.opened[id(8,5)])hint='➡️ Walk across!';
  if(save.opened[roomKey()])hint='➡️ Gate open!';
@@ -918,34 +998,53 @@ function drawHatch(){
  }
 }
 // The finale: golden trophy, every dragon you hatched dancing, and pizza.
+// Fixed seats keep the dancing dragons easy to tap.
+let guests=[],guest=-1;
 function victory(){
- mode='party';held='';
- show('party','<h1>You did it!</h1><canvas class="banner" width="480" height="260" style="width:min(94%,110vh)"></canvas><h2>King Grumble says sorry. Pizza for everyone! 🍕'+read('You did it! King Grumble says sorry. Pizza for everyone!')+'</h2><p>'+
- go('🗺 Map','hub()')+bookBtn+'</p><small>🥚 '+Object.keys(save.eggs).length+'/15 dragons · 🌭 '+Object.keys(save.sausages).length+'/5 sausages</small>');
+ guests=partySeats(save);guest=-1;
+ const full=guests.length===15&&Object.keys(save.sausages).length===5;
+ show('party','<h2>'+(full?'🏆 Perfect feast!':'🏆 You did it!')+'　🥚 '+guests.length+'/15　🌭 '+Object.keys(save.sausages).length+'/5</h2>'+
+ '<div id="feast"><canvas width="600" height="300"></canvas>'+
+ guests.map(({i,x,y})=>'<button class="seat" aria-label="'+CARDS[i][0]+'" onclick="meet('+i+')" style="left:'+x/6+'%;top:'+y/3+'%"></button>').join('')+
+ '</div><div id="fact" aria-live="polite">King Grumble says sorry. Pizza for everyone! '+read('King Grumble says sorry. Pizza for everyone! Tap a dragon!')+'</div>'+
+ '<nav>'+go('🗺 Map','hub()')+bookBtn+mute()+'</nav>');
+ drawParty();
  [0,.15,.3,.45,.7,.85,1].forEach((d,i)=>sound([523,659,784,1046,784,1046,1318][i],d,.3));
 }
-function drawParty(){
- const el=app.querySelector('canvas');if(!el)return;
- const c=el.getContext('2d'),t=clock;
- const g=c.createLinearGradient(0,0,0,260);g.addColorStop(0,'#3b3f9e');g.addColorStop(1,'#ff9f6b');box(c,0,0,480,260,g);
- for(let k=0;k<60;k++)box(c,(k*83+t*40*(1+k%3))%480,(k*47+t*70*(1+k%2))%260,5,8,['#ffd23f','#ff5d8f','#5ce9ff','#8cff6b'][k%4]);
- oval(c,240,232,220,30,'#2f7a4f');
- // pizza
- c.save();c.translate(240,170);c.rotate(t*.4);oval(c,0,0,44,44,'#e0a04a');oval(c,0,0,38,38,'#ffd75e');
- for(let k=0;k<7;k++)oval(c,Math.cos(k*.9)*22,Math.sin(k*.9)*22,6,6,'#d2402f');c.restore();
- // trophy
- box(c,226,52,28,8,'#b88a1c');box(c,216,20,48,30,'#ffcf3f');box(c,234,50,12,14,'#ffcf3f');box(c,224,64,32,8,'#b88a1c');
- label(c,'★',240,35,20,'#fff7c2');
- const team=CARDS.map((v,i)=>i).filter(i=>save.eggs[CARDS[i][0]]);
- team.forEach((i,n)=>{
-   const side=n%2?1:-1,row=Math.floor(n/2),x=240+side*(80+row*26),y=200-Math.abs(Math.sin(t*6+n))*16;
-   dragon(c,x,y,2.2,i,false,side>0);
- });
- dragon(c,240,108-Math.abs(Math.sin(t*5))*10,3.2);
- monster(c,'k',400,190,1.1);
+function meet(i){
+ guest=i;
+ const [name,,,,,fact]=CARDS[i],line=name+'. '+fact;
+ document.querySelector('#fact').innerHTML='<strong>'+name+'</strong> · '+fact+read(line);
+ if(!save.settings.muted)speak(line);
 }
-
-// World renderer
+function drawParty(){
+ const c=app.querySelector('canvas').getContext('2d'),t=quietMotion?0:clock;
+ const g=c.createLinearGradient(0,0,0,300);g.addColorStop(0,'#272052');g.addColorStop(1,'#a75080');box(c,0,0,600,300,g);
+ for(let k=0;k<68;k++)box(c,(k*83+t*18*(1+k%3))%600,(k*47+t*42*(1+k%2))%300,4,7,['#ffd23f','#ff7f94','#5ce9ff','#8cff6b'][k%4]);
+ for(let k=0;k<16;k++)oval(c,19+k*37,4+11*Math.abs(Math.sin(k*.63)),5,6,k%2?'#fff593':'#ffd3aa');
+ oval(c,300,216,126,61,'#461f46');oval(c,300,205,126,58,'#ffcd77');oval(c,300,204,120,54,'#ba514a');
+ oval(c,300,196,49,49,'#fff2cf');
+ c.save();c.translate(300,196);c.rotate(t*.18);oval(c,0,0,45,45,'#ca642c');oval(c,0,0,39,39,'#ffda57');
+ for(let k=0;k<8;k++){
+   c.rotate(Math.PI/4);box(c,-1,0,2,44,'#b86935');oval(c,11,25,6,6,'#cc3930');oval(c,5,13,3,3,'#59934d');
+ }
+ c.restore();
+ Object.keys(save.sausages).slice(0,5).forEach((_,n)=>{
+   const [x,y]=[[218,189],[382,189],[234,226],[366,226],[300,254]][n];
+   oval(c,x,y,25,13,'#fff7c9');c.save();c.translate(x,y);c.scale(.72,.72);item(c,'S',0,0);c.restore();
+ });
+ for(const x of [275,325]){oval(c,x,42,14,14,'#ffca33');oval(c,x,42,9,9,'#492f66')}
+ box(c,275,25,50,30,'#ffcd33');box(c,281,55,38,8,'#faa529');box(c,294,63,12,14,'#ffcf3f');box(c,282,74,36,8,'#f89624');
+ label(c,'★',300,41,24,'#fff7c2');
+ dragon(c,265,119-4*Math.sin(t*5),3.1);
+ monster(c,'k',339,123,1);
+ guests.forEach(({i,x,y},n)=>{
+   oval(c,x,y,34,31,guest===i?'#ffce43':'#321e5999');
+   if(guest===i)oval(c,x,y,30,27,'#2e2858');
+   dragon(c,x,y+3-Math.abs(Math.sin(t*4+n))*7,3,i,false,x>300);
+ });
+ label(c,'Tap a dragon!',300,282,18,'#fff');
+}
 function item(c,t,x,y){
  c.save();c.translate(x,y);oval(c,0,15,19,6,'#16334744');
  const rect=(x,y,w,h,col)=>box(c,x,y,w,h,col);
@@ -1017,6 +1116,12 @@ function wall(c,x,y,k,t){
 }
 function draw(){
  const c=ctx,base=ISLANDS[island].color;
+ c.save();
+ const age=impact?clock-impact.start:Infinity;
+ if(age<.22&&!quietMotion){
+   const amp=5*(1-age/.22);
+   c.translate(Math.round(amp*Math.sin(age*92)),Math.round(amp*Math.cos(age*133)));
+ }
  box(c,0,0,960,600,base);
  for(let j=0;j<10;j++)for(let i=0;i<16;i++){
    const t=map[j][i],x=i*60+30,y=j*60+30,k=(i*31+j*17+i*j)%11,bob=Math.sin(clock*3+k)*3;
@@ -1052,10 +1157,17 @@ function draw(){
    if('Ee'.includes(t)){oval(c,x,y,27,27,'#ffed7388');egg(c,x,y+bob,t==='E'?26:19,CARDS[eggIndex(t)][1])}
    if(isStone(t)){
      const v=stoneValue(t,level.values),on=lit.has(i+16*j)||seq.includes(v);
-     oval(c,x,y+4,25,24,'#2e3554');oval(c,x,y,24,23,on?'#ffce3f':'#f9f5de');label(c,v,x,y,v>9?24:29,'#252d4b');
+     if(save.settings.contrast){
+       box(c,x-27,y-27,54,54,'#000');box(c,x-24,y-24,48,48,on?'#ffeb00':'#fff');
+       if(!on)box(c,x-21,y-21,42,42,'#050615');
+       label(c,v,x,y,v>9?32:38,on?'#000':'#fff');
+     }else{
+       oval(c,x,y+4,25,24,'#2e3554');oval(c,x,y,24,23,on?'#ffce3f':'#f9f5de');label(c,v,x,y,v>9?24:29,'#252d4b');
+     }
+     if(on){oval(c,x+20,y-20,12,12,'#11203d');label(c,'✓',x+20,y-20,19,'#fff')}
    }
    if(t==='='){
-     const a=x+(shake>clock?Math.sin(clock*65)*7:0);
+     const a=x+(shake>clock&&!quietMotion?Math.sin(clock*65)*7:0);
      box(c,a-29,y-31,58,62,'#40233c');for(let n=-2;n<=2;n++)box(c,a+n*11-3,y-29,6,58,'#ce8347');
      oval(c,a,y,22,22,'#fcd563');label(c,gate.type==='gems'?'💎':gate.target,a,y,gate.type==='gems'?24:gate.target>9?24:29,'#41203e');
    }
@@ -1071,12 +1183,13 @@ function draw(){
    box(c,190,3,580,54,'#172140');
    label(c,type==='sum'?(nums.join(' + ')||'0')+' → '+gate.target:type==='gems'?'💎 '+Math.min(save.gems,gate.target)+' / '+gate.target:(seq.join(' ')||'')+'  ?  → '+gate.target,330,29,24);
    // Dots in rows of five (or tens of groups of five) so counting in 5s and 10s is easy.
-   const per=gate.target>10?5:1,n=Math.ceil(gate.target/per);
+   const per=gate.target>15?5:1,n=Math.ceil(gate.target/per);
    for(let i=0;i<n;i++){
-     const x=470+(i%5)*22,y=19+Math.floor(i/5)*21;
+     const x=470+(i%5)*22,y=n===15?13+Math.floor(i/5)*17:19+Math.floor(i/5)*21;
      oval(c,x,y,per>1?9:8,per>1?9:8,i<Math.floor(have/per)?'#ffcf42':'#64748f');
      if(per>1)label(c,per,x,y,11,'#172140');
    }
+   if(misses>=2&&type==='gems')label(c,'+'+Math.max(0,gate.target-save.gems)+' ◆',655,30,26,'#ffed70');
    if(misses>=2&&type!=='gems'){
      if(type==='sum'){
        const vals=[];map.forEach(r=>r.forEach(t=>{if(isStone(t))vals.push(stoneValue(t,level.values))}));
@@ -1091,6 +1204,14 @@ function draw(){
  if(rooms>1)label(c,(index+1)+' / '+rooms,473,574,23);
  for(const f of foes){
    monster(c,f.type,f.x*60+30+(f.type==='k'&&f.stun?Math.sin(clock*40)*4:0),f.y*60+30+3*Math.sin(clock*4),f.type==='k'?1.05:1);
+   if(f.type==='k'&&!f.stun&&f.throwIn<.85){
+     const a=hero.x-f.x,b=hero.y-f.y,h=Math.abs(a)>=Math.abs(b);
+     const dx=h?Math.sign(a)||-1:0,dy=h?0:Math.sign(b);
+     for(let d=1;d<16&&at(f.x+d*dx,f.y+d*dy)!=='#';d++){
+       oval(c,(f.x+dx*d)*60+30,(f.y+dy*d)*60+30,7,7,'#611779');
+       oval(c,(f.x+dx*d)*60+30,(f.y+dy*d)*60+30,4,4,'#ffabfa');
+     }
+   }
    if(f.stun||f.throwIn<.6)label(c,f.stun?'★':'!',f.x*60+30,f.y*60,20);
  }
  for(const s of shots){const col=s.goo?['#4b1f63','#b45cff']:['#3883c5','white'];oval(c,30+s.x*60,30+s.y*60,s.goo?16:13,s.goo?16:13,col[0]);oval(c,30+s.x*60,30+s.y*60,s.goo?12:10,s.goo?12:10,col[1])}
@@ -1105,7 +1226,8 @@ function draw(){
  if(isStone(at(x,y))) {
    oval(c,X,Y-33,16,16,'#242346');label(c,valueAt(x,y),X,Y-33,20,'#ffe076');
  }else if(!slide&&puffTarget()){
-   const b=Math.sin(clock*6)*3;oval(c,X+26,Y-34+b,15,13,'#ffffffe0');label(c,'💨',X+26,Y-34+b,16);
+   const b=Math.sin(clock*6)*3;oval(c,X+26,Y-34+b,15,13,'#ffffffe0');
+   for(let k=-1;k<=1;k++)box(c,X+18+Math.abs(k)*3,Y-35+b+k*4,17-Math.abs(k)*6,2,'#285586');
  }
  if(flash&&flash.end>clock){
    const f=flash;
@@ -1114,6 +1236,13 @@ function draw(){
      if(d>=0)oval(c,f.x*60+30+f.dx*d+f.dy*Math.sin(i)*10,f.y*60+30+f.dy*d+f.dx*Math.cos(i)*10,12-i*.7,12-i*.7,f.col);
    }
  }
+ if(age<.4&&!quietMotion){
+   for(let i=0;i<15;i++){
+     const r=20+age*(110+i%3*44),a=i*2.4;
+     box(c,30+impact.x*60+r*Math.cos(a),30+impact.y*60+r*Math.sin(a)+age*age*160,8,7,['#fffada','#ffcf39','#ff7246'][i%3]);
+   }
+ }
+ c.restore();
 }
 function press(k){
  if(mode!=='play')return;
@@ -1124,7 +1253,7 @@ function control(e){return ({w:'ArrowUp',a:'ArrowLeft',s:'ArrowDown',d:'ArrowRig
 window.addEventListener('keydown',e=>{
  const k=control(e);
  if(k==='Escape'||k.toLowerCase()==='p'){
-   if(!e.repeat){if(mode==='pause')resume();else if(mode==='play')pause();else if(mode==='book')hub();else if(mode==='hub')title()}
+   if(!e.repeat){if(mode==='party')hub();else if(mode==='pause')resume();else if(mode==='play')pause();else if(mode==='book')hub();else if(mode==='hub')title()}
    return;
  }
  if(mode!=='play'){
@@ -1151,6 +1280,7 @@ function frame(t){
  const dt=Math.min(.08,(t-previous)/1000);
  if(mode==='play'){tick(dt);if(mode==='play')draw()}
  else if(mode==='hatch'){clock+=dt;drawHatch()}
+ else if(mode==='card'&&!quietMotion){clock+=dt;drawCard()}
  else if(mode==='party'){clock+=dt;drawParty()}
  previous=t;requestAnimationFrame(frame);
 }
