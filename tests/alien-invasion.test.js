@@ -105,7 +105,7 @@ describe('hpColor — colour mapping', () => {
   });
 
   it('HP bar should never show green (hue 120) at 0 HP', () => {
-    expect(hpColor(0)).not.toBe('hsl(120, 75%, 45%)');
+    expect(hpColor(0) === 'hsl(120, 75%, 45%)').toBeFalse();
   });
 });
 
