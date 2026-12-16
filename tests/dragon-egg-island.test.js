@@ -84,6 +84,12 @@ const CARDS=[
  ['Nimbus','#c7b2ff',3,4,3,'Mistook a cloud for candyfloss.'],
  ['Sparky','#ffdb47',5,5,5,'Charges socks by dancing.']
 ];
+function partySeats(s){
+ return CARDS.map(([name],i)=>i).filter(i=>s.eggs[CARDS[i][0]]).map((i,n)=>{
+   const side=n%2?1:-1;
+   return {i,x:300+side*(175+80*(Math.floor(n/2)%2)),y:49+68*Math.floor(n/4)};
+ });
+}
 function migrateSave(raw){
   let v=raw;
   try{if(typeof v==='string')v=JSON.parse(v)}catch{v=null}
@@ -93,7 +99,7 @@ function migrateSave(raw){
     gems:Number.isSafeInteger(v?.gems)&&v.gems>0?v.gems:0,
     unlocked:eggs.Zephyr?6:eggs.Boulder?5:eggs.Sprout?4:eggs.Splash?3:eggs.Ember?2:1,
     trophy:v?.trophy===true,
-    settings:{muted:v?.settings?.muted===true},seen:!!v?.seen,rooms:[0,1,2,3,4,5].map(i=>[1,2,3,4].includes(v?.rooms?.[i])?v.rooms[i]:0)};
+    settings:{muted:v?.settings?.muted===true,slow:v?.settings?.slow===true,contrast:v?.settings?.contrast===true},seen:!!v?.seen,rooms:[0,1,2,3,4,5].map(i=>[1,2,3,4].includes(v?.rooms?.[i])?v.rooms[i]:0)};
 }
 const ISLANDS=[
  {name:'Meadow',color:'#87cc58',rooms:[
@@ -430,6 +436,7 @@ const noop=()=>{},persist=noop,refresh=noop,sound=noop,win=noop,say=noop,card=no
 // ===== ROOM LOGIC (copied verbatim into tests/dragon-egg-island.test.js) =====
 // Room state. Only loot, unlocked gates and the last room survive a visit.
 const dirs={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
+let impact=null;
 let island,index,level,map,hero,foes,shots,trail,lit,seq,misses,gate,ctx,flash,message,until,slide,shake,rafts,boss;
 const at=(x,y)=>map[y]?.[x]??'#', id=(x,y)=>[island,index,x,y].join('/'), roomKey=()=>island+'/'+index;
 const valueAt=(x,y)=>stoneValue(at(x,y),level.values);
@@ -442,7 +449,7 @@ function resetRoom(){
 }
 function loadRoom(n,back=false){
  const old=hero;
- index=n;level=ISLANDS[island].rooms[n];gate=level.gates['='];
+ impact=null;index=n;level=ISLANDS[island].rooms[n];gate=level.gates['='];
  map=level.map.map(r=>[...r]);foes=[];shots=[];trail=[];lit=new Set();seq=[];misses=0;flash=null;message='';until=shake=0;slide=null;held='';rafts=[];boss=null;
  save.rooms[island]=n;persist();
  const max=3+mains.filter(m=>save.eggs[m]).length;
@@ -553,6 +560,9 @@ function puff(){
    let f=foes.find(f=>f.x===u&&f.y===v);
    if(f){hurt(f);return}
    if(effect){
+     if(boss&&Math.max(Math.abs(u-boss.x),Math.abs(v-boss.y))===1){
+       impact={x:u,y:v,start:clock};sound(980,0,.05);sound(370,.035,.075);sound(88,.06,.22);
+     }
      flash.col=CARDS.find(c=>c[0]===effect)[1];
      if(t==='W'){
        map[v][u]='w';
@@ -584,8 +594,10 @@ function hurtBoss(){
  const before=boss.phase;
  Object.assign(boss,bossAfterHit(boss),{stun:1.2});sound(180);sound(120,.1);shake=clock+.4;
  if(boss.beaten){foes=[];shots=[];save.trophy=true;persist();win();victory();return}
- if(boss.phase===before){say('👑 Ouch!',1);return}
+ if(boss.phase===before){say('💨 One more Puff!',1.3);return}
  // New phase: King Grumble stomps you back to the nest and grows a new shield.
+ [392,494,587,784].forEach((note,k)=>sound(note*(1+boss.phase*.1),.14+k*.09,.19));
+ held='';
  const shield=BOSS_SHIELDS[boss.phase];
  Object.assign(hero,hero.nest);trail=[];shots=[];
  for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)if((i||j)&&'.BFC'.includes(at(boss.x+i,boss.y+j)))map[boss.y+j][boss.x+i]=shield||'.';
@@ -603,7 +615,9 @@ function hit(dx,dy){
 function contact(){
  if(foes.some(f=>f!==boss&&!f.stun&&f.x===hero.x&&f.y===hero.y))hit(-hero.dx,-hero.dy);
 }
+// Keep controls, recovery and puzzles at normal speed.
 function tick(dt){
+ const worldDt=dt*(save.settings.slow ? .6 : 1);
  clock+=dt;hero.inv=Math.max(0,hero.inv-dt);
  if(message&&clock>until){message='';refresh()}
  if(slide){
@@ -612,26 +626,29 @@ function tick(dt){
  }else if(held&&(repeat-=dt)<=0){repeat=.155;move(...dirs[held])}
  if(mode!=='play')return;
  rafts=rafts.map(r=>{
-   if((r.wait-=dt)>0)return r;
+   if((r.wait-=worldDt)>0)return r;
    const next=raftStep(map,r),riding=hero.x===r.x&&hero.y===r.y;
-   if(riding){hero.x=next.x;hero.y=next.y;trail=[]}
+   if(riding){
+     if(next.x===r.x&&next.y===r.y){sound(247);sound(370,.09);say('🪨 Step off now!',1.4)}
+     else sound(82,0,.22);
+     hero.x=next.x;hero.y=next.y;trail=[]}
    return next;
  });
  for(const f of foes){
    f.stun=Math.max(0,f.stun-dt);if(f.stun)continue;
    const dx=hero.x-f.x,dy=hero.y-f.y;
    if(f.type==='k'){
-     if((f.throwIn-=dt)<=0){
+     if((f.throwIn-=worldDt)<=0){
        const horiz=Math.abs(dx)>=Math.abs(dy);
        shots.push({x:f.x,y:f.y,dx:horiz?Math.sign(dx)||-1:0,dy:horiz?0:Math.sign(dy),goo:true});
        f.throwIn=3.2-f.phase*.4;
      }
    }else if(f.type==='b'){
-     if((f.throwIn-=dt)<=0){
+     if((f.throwIn-=worldDt)<=0){
        const horiz=Math.abs(dx)>=Math.abs(dy);
        shots.push({x:f.x,y:f.y,dx:horiz?Math.sign(dx)||1:0,dy:horiz?0:Math.sign(dy)});f.throwIn=3;
      }
-   }else if((f.wait-=dt)<=0){
+   }else if((f.wait-=worldDt)<=0){
      f.wait=.74;
      let [a,b]=[f.dx,0];
      if(f.type==='s')[a,b]=Object.values(dirs)[Math.floor(Math.random()*4)];
@@ -641,7 +658,7 @@ function tick(dt){
  }
  contact();
  shots=shots.filter(s=>{
-   s.x+=s.dx*dt*(s.goo?2.2:2.6);s.y+=s.dy*dt*(s.goo?2.2:2.6);
+   s.x+=s.dx*worldDt*(s.goo?2.2:2.6);s.y+=s.dy*worldDt*(s.goo?2.2:2.6);
    const t=at(Math.round(s.x),Math.round(s.y));
    if(s.goo?t==='#':'#~KOBIF:CWw='.includes(t))return false;
    if(Math.hypot(hero.x-s.x,hero.y-s.y)<.65){hit(s.dx,s.dy);return false}
@@ -794,6 +811,47 @@ describe('Dragon Egg Island • playable routes',()=>{
    expect(at(10,4)).toBe('.');
    hitHim();
    expect(save.trophy).toBeTrue();
+ });
+});
+describe('Dragon Egg Island • final polish',()=>{
+ it('preserves old saves and defaults both assists off',()=>{
+   const old=migrateSave({settings:{muted:true},eggs:{Ember:true},gems:13});
+   expect(old.settings).toEqual({muted:true,slow:false,contrast:false});
+   expect(old.gems).toBe(13);expect(old.unlocked).toBe(2);
+ });
+ it('persists both assists across a refresh',()=>{
+   const s=migrateSave({settings:{slow:true,contrast:true}});
+   expect(migrateSave(JSON.stringify(s)).settings).toEqual({muted:false,slow:true,contrast:true});
+ });
+ it('slows a raft without slowing the rider’s inputs',()=>{
+   save=migrateSave({settings:{slow:true}});island=3;loadRoom(0);foes=[];mode='play';
+   walk('4R8Z');expect(hero.x).toBe(5);
+   walk('4Z');expect(hero.x).toBe(6);
+ });
+ it('slows goo, enemy turns and throws but keeps recovery time',()=>{
+   save=migrateSave({settings:{slow:true}});island=5;loadRoom(0);mode='play';
+   foes.push({type:'g',wait:1,x:6,y:2,stun:0});
+   shots=[{x:7,y:5,dx:-1,dy:0,goo:true}];tick(.5);
+   expect(Math.round(shots[0].x*100)).toBe(634);
+   expect(Math.round(foes[1].wait*10)).toBe(7);
+   expect(Math.round(boss.throwIn*10)).toBe(29);
+   expect(hero.inv).toBe(.5);
+ });
+ it('seats only hatched guests',()=>{
+   expect(partySeats({eggs:{Clover:true,Sparky:true}}).map(g=>g.i)).toEqual([2,14]);
+ });
+ it('keeps all 15 party buttons inside the canvas and separate',()=>{
+   const seats=partySeats({eggs:Object.fromEntries(CARDS.map(([name])=>[name,true]))});
+   expect(seats.length).toBe(15);
+   for(const a of seats){
+     expect(a.x>=38&&a.x<=562&&a.y>=33&&a.y<=267).toBeTrue();
+     for(const b of seats)if(a!==b)expect(Math.abs(a.x-b.x)>=75||Math.abs(a.y-b.y)>=66).toBeTrue();
+   }
+ });
+ it('tracks a broken shield and clears its effects on re-entry',()=>{
+   save=migrateSave({eggs:{Ember:true,Sprout:true}});island=5;loadRoom(0);mode='play';
+   walk('2RP5RP');expect([impact.x,impact.y]).toEqual([9,5]);
+   loadRoom(0);expect(impact).toBe(null);
  });
 });
 })();
