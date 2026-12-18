@@ -424,7 +424,7 @@ function prepareShare(run) {
   const path = '_data/poo_scores/' + run.id + '.json';
   const value = JSON.stringify({name:run.name, score:run.score});
   byId('preview').value = value;
-  byId('publish').href = 'https://github.com/DragonCraft615/DragonCraft615.github.io/new/main?' +
+  byId('publish').href = 'https://github.com/thephoenixboat/DragonCraft615.github.io/new/main?' +
     new URLSearchParams({filename:path, value});
   byId('shareDialog').showModal();
 }
