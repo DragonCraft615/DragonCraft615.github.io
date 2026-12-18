@@ -25,14 +25,14 @@ em{color:var(--gold);font-weight:400}
 .headline p{max-width:min(355px,85%);font-size:clamp(16px,1.3vw,20px);line-height:1.5;color:#e1e9f4;margin:18px 0 24px}
 .sail{display:inline-block;padding:13px 21px;border-radius:30px;background:linear-gradient(120deg,#ffe0a1,#ffb44e);color:#301b0b;font-weight:750;font-size:15px;box-shadow:0 4px 22px #f8972522}
 .sail:hover{color:#301b0b;background:#ffebbb}
-#ports,.games{display:grid;gap:clamp(12px,1.5vw,24px);padding:15px 4% 48px;grid-template-columns:repeat(4,minmax(0,1fr))}
+#ports,.games{display:grid;gap:clamp(12px,1.5vw,24px);padding:15px 4% 48px;grid-template-columns:repeat(3,minmax(0,1fr))}
 article,.games a{border:1px solid #e7c07a55;border-radius:18px;background:linear-gradient(135deg,#102b46,#08182f);overflow:hidden}
 article:target,article:hover,.games a:hover{border-color:var(--gold)}
 .scene{background:url(islands.webp) left top/200% 200%;aspect-ratio:1.5}
-.s1{background-position:right top}.s2{background-position:left bottom}.s3{background-position:right bottom}
+.s1{background-position:right top}.s3{background-position:right bottom}
 .menu{padding:20px clamp(15px,1.5vw,26px)}
 h2{font-size:clamp(28px,2.35vw,41px)}
-.menu p{color:#b5cadd;margin:8px 0 17px;font-size:14px;min-height:2.9em}
+.menu p{color:#b5cadd;margin:8px 0 17px;font-size:14px;min-height:1.45em}
 .menu a{justify-content:space-between;border-top:1px solid var(--rule);padding:12px 0;font-size:15px;font-weight:600;gap:8px}
 footer{padding-block:24px;border-top:1px solid var(--rule);color:#b5cadd;font-size:14px}
 .realm{padding:6% 6% 3%;background:#06152b}
@@ -44,7 +44,7 @@ footer{padding-block:24px;border-top:1px solid var(--rule);color:#b5cadd;font-si
 .games{grid-template-columns:repeat(auto-fit,minmax(min(295px,100%),1fr));padding-inline:5%}
 .games a{padding:22px;gap:16px;font:bold 24px/1.2 Georgia,serif}
 .games span{font-size:38px}.games b{margin-left:auto}
-@media(max-width:1000px){#ports{grid-template-columns:1fr 1fr}.menu p{min-height:0}.headline p{max-width:85%}.hero img{object-position:40% center}.hero:after{background:linear-gradient(90deg,#06152b 31%,transparent 60%),linear-gradient(0deg,#06152b,transparent 20%)}}
+@media(max-width:1000px){.menu p{min-height:0}.headline p{max-width:85%}.hero img{object-position:40% center}.hero:after{background:linear-gradient(90deg,#06152b 31%,transparent 60%),linear-gradient(0deg,#06152b,transparent 20%)}}
 @media(max-width:740px){
 header{flex-direction:column;padding:10px 3% 0}.logo{font-size:20px;gap:7px}.logo svg{width:32px}
 nav{font-size:13px;gap:16px}header nav{width:100%;justify-content:space-evenly;gap:4px}
@@ -55,7 +55,7 @@ h1{font-size:clamp(43px,10.8vw,72px);margin:10px 0}.headline br{display:none}
 .realm{padding-top:32px}.realm .scene{height:100%;aspect-ratio:auto;background-size:200% 200%;background-position:0 0;width:64%}.realm:after{background:linear-gradient(90deg,#06152b 36%,transparent 92%)}
 .tabs{justify-content:space-between;gap:0;margin:10px 3%}.tabs a{padding:10px 8px}
 footer{font-size:12px}}
-@media(max-width:560px){#ports{grid-template-columns:1fr;gap:20px}.menu{padding:16px 20px}.scene{aspect-ratio:1.5}.menu p{margin-bottom:12px}.menu a{font-size:16px}.games a{font-size:21px;padding:16px}}
+@media(max-width:740px){#ports{grid-template-columns:1fr;gap:20px}.menu{padding:16px 20px}.scene{aspect-ratio:1.5}.menu p{margin-bottom:12px}.menu a{font-size:16px}.games a{font-size:21px;padding:16px}}
 
 @media(min-width:741px) and (max-width:900px){.headline h1{font-size:6.9vw}.headline{width:50%}.hero img{object-position:28% center}}
 @media(min-width:741px){.realm .scene{width:59%}}
