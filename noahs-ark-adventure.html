@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head>
+<head><meta name="copyright" content="(C) J Jackson 2026 - all rights reserved">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Noah's Ark Adventure</title>
@@ -86,5 +86,5 @@
     function finishGame(){progressEl.style.width='100%';sceneEl.innerHTML=`<h2>Adventure Complete</h2><p>You finished Noah's Ark on the true Bible path.</p><p><strong>1)</strong> God warns and saves.<br><strong>2)</strong> Obedience matters.<br><strong>3)</strong> God keeps covenant promises.</p><p>Final score: <strong>${game.stars}</strong> Faith Stars, <strong>${game.listening}</strong> Obedience.</p><div class="verse"><strong>Church lesson:</strong> God remembered Noah (Genesis 8:1).</div>`;chapterEl.textContent=steps.length;choicesEl.innerHTML='';feedbackEl.className='feedback good';feedbackEl.textContent='Ark complete. Promise remembered.';restartEl.style.display='block';}
     restartEl.addEventListener('click',()=>{game.step=0;game.stars=0;game.listening=0;restartEl.style.display='none';renderStep();});renderStep();
   </script>
-</body>
+<small class="pb-rights" style="display:block;box-sizing:border-box;padding:9px 6px;text-align:center;color:#d9c9a8;background:#06152b;font:12px/1.5 system-ui;letter-spacing:normal;flex:0 0 auto">(C) J Jackson 2026 - all rights reserved</small></body>
 </html>

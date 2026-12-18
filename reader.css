@@ -60,3 +60,5 @@ dialog h2{text-align:left;margin:6px 0 20px}
 @media(prefers-reduced-motion:reduce){#sky.lit i{animation:none;opacity:1}}
 main{grid-template:minmax(0,1fr)/minmax(0,1fr)}#paper{grid-template-columns:minmax(0,1fr)}#window:focus-visible{outline-offset:-3px}
 @media(max-height:390px){#running{display:none}#paper{grid-template-rows:minmax(0,1fr) 46px}}
+
+.creek{--image:url(creek.webp)}.star{--image:url(star.webp)}.never{--image:url(never.webp)}.end small{font:12px/1.6 system-ui}#menu{max-height:85vh;overflow:auto}.end a{display:inline-block;padding:.35em 0}

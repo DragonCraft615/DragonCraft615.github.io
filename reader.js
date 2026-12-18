@@ -1,9 +1,10 @@
 'use strict'
 const $=id=>document.getElementById(id)
 const frame=$('window'), chapters=[...document.querySelectorAll('article section')]
-const key='wick.book1'
+const book=Number(document.body.dataset.book)||1
+const key='wick.trilogy.'+book
 let saved={},chapter=0,page=0,total=1,line=0,rolling=false,size=20
-try {saved=JSON.parse(localStorage.getItem(key))||{}} catch {}
+try {let i=book,mark=JSON.parse(localStorage.getItem(key));if(!mark && i===1){mark=JSON.parse(localStorage.getItem('wick.book1'));if(mark){if(mark.chapter===2 && mark.line>=41){mark.chapter=4;mark.line=0}else if(mark.chapter===7 && mark.line>=43){mark.chapter=11;mark.line=0}else mark.chapter=[0,2,3,5,7,8,9,10][mark.chapter]||0}};saved=mark||{}} catch {}
 function remember(){
   try {localStorage.setItem(key,JSON.stringify({chapter,line,size,rolling,night:document.body.classList.contains('night')}))}
   catch {$('storage').textContent='Saving is unavailable in this browser.'}
@@ -23,12 +24,12 @@ function position(){
 function turn(n,anchor){
   page=Math.max(0,Math.min(total-1,n))
   if(!rolling){frame.scrollLeft=page*(frame.clientWidth+40);frame.scrollTop=0}
-  $('progress').textContent=rolling?'Chapter '+(chapter+1)+' of 8':'Page '+(page+1)+' of '+total
+  $('progress').textContent=rolling?'Chapter '+(chapter+1)+' of '+chapters.length:'Page '+(page+1)+' of '+total
   $('prev').disabled=!chapter&&!page
   $('prev').ariaLabel=page?'Previous page':'Previous chapter'
   const end=page===total-1 && chapter===chapters.length-1
-  $('next').textContent=end?'Books':'→'
-  $('next').ariaLabel=end?'Return to Books':page===total-1?'Next chapter':'Next page'
+  $('next').textContent=end?'⌂':'→'
+  $('next').ariaLabel=end?'Return to The Story':page===total-1?'Next chapter':'Next page'
   if(anchor>=0){line=anchor;remember()}else position()
 }
 function layout(target=0){
@@ -95,7 +96,7 @@ document.querySelectorAll('.picture').forEach(b=>b.onclick=()=>{
  plate.setAttribute('aria-label',b.getAttribute('aria-label'))
  $('art').showModal()
 })
-document.querySelector('.extra').onclick=()=>$('signal').showModal()
+document.querySelector('.extra')?.addEventListener('click',()=>$('signal').showModal())
 let timer
 $('send').onclick=()=>{
  $('send').disabled=true

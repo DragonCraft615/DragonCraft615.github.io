@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="en"><head><meta name="copyright" content="(C) J Jackson 2026 - all rights reserved"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="data:,"><title>Dragon Egg Island · Dragonia</title>
 <style>
 :root{--bg:#0a0a14;--surface:#0f0f1e;--gold:#f5a623;--text:#f0ede6;color-scheme:dark}
@@ -540,7 +540,7 @@ const bookBtn='<button onclick="book()">📖 Card Book</button>';
 function title(){
  show('title','<nav><a href="adventure-games.html">← Adventure Games</a>'+mute()+'<button aria-label="Settings" onclick="settings()">⚙️</button></nav>'+
  '<h1>Dragon Egg Island'+(save.trophy?' 🏆':'')+'</h1><canvas class="banner" width="480" height="156"></canvas><p>'+
- go(save.seen?'▶ Play':'▶ Start','begin()')+bookBtn+'</p><small>⬅️ ↑ ↓ ➡️ Move　·　Space 💨 Puff　·　Esc Ⅱ</small>'+
+ go(save.seen?'▶ Play':'▶ Start','begin()')+bookBtn+'</p><small>⬅️ ↑ ↓ ➡️ Move　·　Space 💨 Puff　·　Esc Ⅱ</small><small class="pb-rights" style="display:block;box-sizing:border-box;padding:9px 6px;text-align:center;color:#d9c9a8;background:#06152b;font:12px/1.5 system-ui;letter-spacing:normal;flex:0 0 auto">(C) J Jackson 2026 - all rights reserved</small>'+
  (volatile?'<p>Saving unavailable</p>':''));
  banner(2);
 }
