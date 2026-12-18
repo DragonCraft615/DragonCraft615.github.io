@@ -11,11 +11,16 @@ function remember(){
 function position(){
   const box=frame.getBoundingClientRect()
   const nodes=[...chapters[chapter].children]
-  const visible=nodes.findIndex(el=>[...el.getClientRects()].some(r=>r.right>box.left+1 && r.left<box.right-1 && r.bottom>box.top+1 && r.top<box.bottom-1))
+  // Prefer the first paragraph starting here, even when a previous paragraph spills over.
+  let visible=nodes.findIndex(el=>{
+    const r=el.getClientRects()[0]
+    return r && r.left>=box.left-1 && r.left<box.right-1 && r.top>=box.top-1 && r.top<box.bottom-1
+  })
+  if(visible<0)visible=nodes.findIndex(el=>[...el.getClientRects()].some(r=>r.right>box.left+1 && r.left<box.right-1 && r.bottom>box.top+1 && r.top<box.bottom-1))
   line=Math.max(0,visible)
   remember()
 }
-function turn(n){
+function turn(n,anchor){
   page=Math.max(0,Math.min(total-1,n))
   if(!rolling){frame.scrollLeft=page*(frame.clientWidth+40);frame.scrollTop=0}
   $('progress').textContent=rolling?'Chapter '+(chapter+1)+' of 8':'Page '+(page+1)+' of '+total
@@ -24,7 +29,7 @@ function turn(n){
   const end=page===total-1 && chapter===chapters.length-1
   $('next').textContent=end?'Books':'→'
   $('next').ariaLabel=end?'Return to Books':page===total-1?'Next chapter':'Next page'
-  position()
+  if(anchor>=0){line=anchor;remember()}else position()
 }
 function layout(target=0){
   document.body.classList.toggle('scroll',rolling)
@@ -39,7 +44,7 @@ function layout(target=0){
   const el=chapters[chapter].children[target]||chapters[chapter].firstElementChild
   const loc=el.getClientRects()[0],box=frame.getBoundingClientRect()
   if(rolling) frame.scrollTop=target===-1?frame.scrollHeight:Math.max(0,loc.top-box.top)
-  turn(target===-1?total-1:Math.round((loc.left-box.left)/(frame.clientWidth+40)))
+  turn(target===-1?total-1:Math.round((loc.left-box.left)/(frame.clientWidth+40)),target)
 }
 function openChapter(n,target=0){
   if(n>=chapters.length){location.assign('books.html');return}
@@ -66,7 +71,7 @@ $('contents').onclick=()=>$('menu').showModal()
 $('settings').onclick=()=>$('prefs').showModal()
 $('larger').onclick=()=>{size+=2;layout(line)}
 $('smaller').onclick=()=>{size-=2;layout(line)}
-$('night').onclick=()=>{document.body.classList.toggle('night');layout(line)}
+$('night').onclick=()=>{document.body.classList.toggle('night');remember()}
 $('roll').onclick=()=>{rolling=!rolling;layout(line)}
 $('next').onclick=()=>move(1)
 $('prev').onclick=()=>move(-1)
