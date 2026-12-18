@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head>
+<head><meta name="copyright" content="(C) J Jackson 2026 - all rights reserved">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Good Samaritan Adventure</title>
@@ -86,5 +86,5 @@
     function finishGame(){progressEl.style.width='100%';sceneEl.innerHTML=`<h2>Adventure Complete</h2><p>You finished the Good Samaritan story on the true Bible path.</p><p><strong>1)</strong> Compassion crosses boundaries.<br><strong>2)</strong> Mercy is active.<br><strong>3)</strong> Jesus calls us to "do likewise."</p><p>Final score: <strong>${game.stars}</strong> Mercy Stars, <strong>${game.listening}</strong> Neighbor Love.</p><div class=\"verse\"><strong>Church lesson:</strong> Go and do likewise (Luke 10:37).</div>`;chapterEl.textContent=steps.length;choicesEl.innerHTML='';feedbackEl.className='feedback good';feedbackEl.textContent='Mercy complete. Neighbor love unlocked.';restartEl.style.display='block';}
     restartEl.addEventListener('click',()=>{game.step=0;game.stars=0;game.listening=0;restartEl.style.display='none';renderStep();});renderStep();
   </script>
-</body>
+<small class="pb-rights" style="display:block;box-sizing:border-box;padding:9px 6px;text-align:center;color:#d9c9a8;background:#06152b;font:12px/1.5 system-ui;letter-spacing:normal;flex:0 0 auto">(C) J Jackson 2026 - all rights reserved</small></body>
 </html>
