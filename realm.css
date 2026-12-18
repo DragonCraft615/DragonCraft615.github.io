@@ -1,0 +1,91 @@
+/* Each stop inherits the painting on its menu tile. Keep artwork outside play surfaces. */
+body[data-realm] {
+  --glow:#10433f;
+  --light:#96edcb;
+  --gilt:#ffda8f;
+  --rim:rgba(255,211,128,.35);
+  --panel:linear-gradient(135deg,#102a43,#09192f);
+  --book:Georgia,"Times New Roman",serif;
+}
+body[data-realm="Arcade"]{--glow:#3d2358;--light:#e6c8ff}
+body[data-realm="Quiz"]{--glow:#103758;--light:#9ce9ff}
+body[data-realm="Bible"]{--glow:#413247;--light:#ffe2a6}
+body[data-realm="Alpyland"]{--glow:#134778;--light:#acf1ff}
+body[data-realm="Scienceville"]{--glow:#322256;--light:#e0c3ff}
+body[data-realm]:not([data-stop="evans-astrophysics"]){
+  isolation:isolate;
+  background:radial-gradient(ellipse at 50% 0,var(--glow),transparent 85vh),#051329;
+}
+body[data-realm]:not([data-stop="evans-astrophysics"])::before{
+  content:"";position:fixed;inset:0 0 auto;width:100%;height:66.6667vw;
+  z-index:-1;pointer-events:none;opacity:.27;
+  background:linear-gradient(transparent 20%,#051329 98%),var(--art) var(--column) var(--row)/var(--crop) var(--crop);
+  animation:none;
+}
+body[data-realm] :is(.game-header,.site-header,.top-bar),body[data-realm] > header,
+body[data-realm="Bible"] .game header{
+  background:linear-gradient(110deg,#061429f7 10%,#091a31dc 60%,#092637bd);
+  color:#fff3da;border-color:var(--rim);box-shadow:0 5px 24px #04112835;
+}
+body[data-realm] :is(.header-title,.game-title,.splash-title,.ov-title,.screen-title,.hero-title,header h1,.intro-card h1,.splash-card h1,.panel h2){
+  font-family:var(--book);color:#ffdf9e;background:none;-webkit-text-fill-color:currentColor;
+  text-shadow:0 2px 9px #03132b;letter-spacing:-.015em;
+}
+body[data-realm] :is(.back-link,.back-btn,.escape-links a,.back-arcade,.back-arcade-link,nav a[href$="-games.html"]),
+body[data-realm="Scienceville"] header a[href="../scienceville.html"]{
+  color:var(--gilt)!important;background-color:#07172a;border-color:var(--rim);
+  text-decoration:none;font-weight:700;
+}
+body[data-realm] a:focus-visible,body[data-realm] button:focus-visible{outline:3px solid var(--gilt);outline-offset:2px}
+body[data-realm] a[href$=".html"]:hover{text-decoration:underline;text-underline-offset:4px}
+body[data-realm] :is(.splash-card,.intro-card,.question-card,.flag-card,.end-card,.game-card,.panel,.board-wrap,.canvas-wrap,.hud-box){
+  background:var(--panel);border-color:var(--rim);box-shadow:0 12px 32px #020b1e55;
+}
+body[data-realm] :is(.score-pill,.level-pill,.q-counter){color:var(--light)}
+body[data-realm] :is(.splash-card,.intro-card,.question-card,.flag-card,#startOverlay,#ov-splash,#startScreen,#gameoverScreen,.game header,.site-header){
+  background-image:linear-gradient(100deg,#06152bed,#071930cd),var(--art);
+  background-size:100% 100%,var(--crop) var(--crop);
+  background-position:center,var(--column) var(--row);
+}
+body[data-realm] :is(.ov-sub,.screen-sub,.splash-sub,.hero-sub,.header-sub){color:#d7e7f5}
+body[data-realm] :is(.splash-emoji,.screen-emoji,#startOverlay .ov-emoji,#ov-splash .ov-emoji){
+  margin-inline:auto;width:1.2em;height:1.2em;line-height:1.2;
+  color:transparent;background:var(--art) var(--column) var(--row)/var(--crop) var(--crop);
+  border-radius:50%;box-shadow:0 0 0 2px var(--gilt),0 4px 24px #0007;
+  overflow:hidden;text-indent:-999px;
+}
+body[data-realm] :is(.big-btn,.btn-primary,.primary-btn,#startScreen .btn:not(.btn-secondary)):not(:disabled){
+  color:#321e0d;background:linear-gradient(120deg,#ffe7af,#ffb34c);border-color:#ffc974;text-shadow:none;
+}
+body[data-realm="Bible"] .game{background:#081930ee;border-color:var(--rim)}
+body[data-realm="Bible"] .game header{background-image:linear-gradient(90deg,#051329f5 12%,#06152bad 65%,#07193030),var(--art);padding-block:22px}
+body[data-realm="Bible"] .game header h1{color:var(--gilt);max-width:78%}
+body[data-realm="Bible"] header:after{display:none}
+body[data-realm="Bible"] .game .scene{background:var(--panel);border-color:var(--rim);color:#fff3da}
+body[data-realm="Bible"] .game .scene h2{font-family:var(--book);color:var(--gilt)}
+body[data-realm="Bible"] .game .choices button{background:linear-gradient(110deg,#125064,#16435f);color:white;border-color:#76cebbaa}
+body[data-realm="Bible"] .game .choices button:hover{border-color:var(--gilt);background:#146064}
+body[data-realm="Bible"] .game .escape-links a:last-child,
+body[data-realm="Scienceville"] header a[href="../scienceville.html"],
+body[data-realm="Alpyland"] header .back-link{
+  padding-left:29px!important;background-image:url(boat.svg);background-size:22px;background-position:4px center;background-repeat:no-repeat
+}
+body[data-realm="Alpyland"] .hero-title{color:var(--light)}
+body[data-realm="Alpyland"] .panel{border-color:#94d8ff60}
+body[data-stop="dfpt-engine"] header :is(h1 b,.eyebrow){color:var(--light)}
+body[data-stop="evans-astrophysics"] .brand svg{color:var(--light)}
+body[data-stop="evans-astrophysics"] #tour{background:linear-gradient(115deg,#fff0be,#ffc267)}
+body[data-stop="evans-astrophysics"] :is(#more,#log){border-color:#d6baff90}
+@media(max-width:560px){
+  body[data-realm="Alpyland"] header .header-spacer{display:none}
+  body[data-realm="Alpyland"] header{padding-inline:10px}
+  body[data-realm="Bible"] .game header h1{max-width:100%}
+}
+
+body[data-stop="dragon_egg_island"] #app h1{font-family:var(--book);color:var(--gilt);text-shadow:0 2px 8px #071124}
+body[data-stop="dragon_egg_island"] canvas.banner{border-radius:18px;box-shadow:0 0 0 1px var(--rim),0 12px 24px #03101c66}
+body[data-realm="Alpyland"] header.site-header,body[data-stop="dfpt-engine"] header{
+  background:linear-gradient(95deg,#05142cf7 25%,#0a213ed6 65%,#05142caa),var(--art) var(--column) var(--row)/var(--crop) var(--crop)
+}
+body[data-stop="dfpt-engine"] header p{color:#e2dcf7}
+body[data-realm="Bible"] .game header .subtitle{color:#fff1ce}

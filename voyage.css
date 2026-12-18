@@ -5,18 +5,18 @@ body{margin:0 auto;max-width:1680px;color:var(--cream);font:16px/1.45 system-ui,
 a{color:inherit;text-decoration:none}
 a:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .skip{position:absolute;left:-1000px}.skip:focus{left:10px;top:10px;background:var(--ink);z-index:5}
-header,footer,.logo,nav,.menu a,.games a{display:flex;align-items:center}
+header,footer,.logo,nav{display:flex;align-items:center}
 header,footer{justify-content:space-between;padding:0 5%;border-bottom:1px solid var(--rule)}
 header{min-height:74px;background:#06152b}
 .logo{gap:12px;font: bold 22px Georgia,serif;color:var(--gold)}
 nav{flex-wrap:wrap;gap:clamp(15px,3vw,50px);font-weight:600;font-size:15px}
 nav a{padding:12px 0}
-a:hover,.menu a span,b{color:var(--gold)}
-.hero,.realm{isolation:isolate;position:relative;overflow:hidden}
+a:hover{color:var(--gold)}
+.hero{isolation:isolate;position:relative;overflow:hidden}
 .hero{display:flex;align-items:center;min-height:clamp(395px,35vw,590px)}
-.hero img,.hero:after,.realm .scene,.realm:after{position:absolute;inset:0;z-index:-2}
+.hero img,.hero:after{position:absolute;inset:0;z-index:-2}
 .hero img{width:69%;margin-left:auto;height:100%;object-fit:cover;object-position:50% 43%}
-.hero:after,.realm:after{content:"";z-index:-1;background:linear-gradient(90deg,#06152b 8%,#06152bf7 31%,transparent 52%),linear-gradient(0deg,#06152b 0%,transparent 21%)}
+.hero:after{content:"";z-index:-1;background:linear-gradient(90deg,#06152b 8%,#06152bf7 31%,transparent 52%),linear-gradient(0deg,#06152b 0%,transparent 21%)}
 .headline{padding:32px 0 36px 6%;width:49%}
 .eyebrow{font-size:12px;font-weight:750;letter-spacing:.22em;color:var(--gold);text-transform:uppercase}
 h1,h2{font-family:Georgia,serif;margin:0;line-height:.98;letter-spacing:-.04em}
@@ -25,62 +25,66 @@ em{color:var(--gold);font-weight:400}
 .headline p{max-width:min(355px,85%);font-size:clamp(16px,1.3vw,20px);line-height:1.5;color:#e1e9f4;margin:18px 0 24px}
 .sail{display:inline-block;padding:13px 21px;border-radius:30px;background:linear-gradient(120deg,#ffe0a1,#ffb44e);color:#301b0b;font-weight:750;font-size:15px;box-shadow:0 4px 22px #f8972522}
 .sail:hover{color:#301b0b;background:#ffebbb}
-#ports,.games{display:grid;gap:clamp(12px,1.5vw,24px);padding:15px 4% 48px}
-/* One equal track per destination. Never reserve a slot for a missing card. */
-#ports{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
-#ports article{min-width:0}
-.menu a{min-height:46px;overflow-wrap:anywhere}
-.menu a span{flex:none}
-@supports not (aspect-ratio: 3 / 2){
-  #ports .scene::before{content:"";display:block;padding-top:66.6667%}
+
+[data-land]{--accent:var(--gold);--shade:#103455}
+[data-land="0"]{--accent:#93efc5;--shade:#0d4140}
+[data-land="1"]{--accent:#9deaff;--shade:#124677}
+[data-land="2"]{--accent:#e1bbff;--shade:#392456}
+body{background:radial-gradient(ellipse at 50% 55%,var(--shade),transparent 70%)}
+header nav [aria-current]{color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
+footer{padding-block:24px;border-top:1px solid var(--rule);color:#cedded;font-size:14px}
+.print{aspect-ratio:3/2;background-image:url(islands.webp);background-size:202% 202%;background-position:var(--x) var(--y)}
+.games{background-image:url(voyage-games.webp)}
+.tools{background-image:url(voyage-tools.webp)}
+.arc,.bible{background-size:310% 310%}
+.arc{background-image:url(voyage-arc.webp)}
+.quiz{background-image:url(voyage-quiz.webp)}
+.bible{background-image:url(voyage-bible.webp)}
+.banner{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;min-height:clamp(300px,28vw,455px);background:var(--ink)}
+.banner .print{position:absolute;width:59%;right:0;top:50%;transform:translateY(-50%);z-index:-2}
+.banner:after{position:absolute;inset:0;content:"";background:linear-gradient(90deg,var(--shade),var(--ink) 40%,transparent 69%),linear-gradient(0deg,var(--ink),transparent 24%);z-index:-1}
+.letter{padding:36px 5%;width:62%}
+.letter h1{font-size:clamp(44px,6vw,100px);color:var(--cream)}
+.letter p{font-size:clamp(17px,1.55vw,25px);max-width:25em;color:var(--accent);font-weight:550;margin:12px 0}
+.letter a{display:inline-block;padding:10px 0}
+button.sail{font-family:inherit;cursor:pointer;border:none;margin-top:8px}
+button[hidden]{display:none}
+.deck{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(14px,1.6vw,28px);padding:24px 4% 46px}
+.count3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.count2{grid-template-columns:repeat(2,minmax(0,1fr));max-width:1200px;margin:auto}
+.tile{display:flex;flex-direction:column;overflow:hidden;border:1px solid #edca8459;border-radius:19px;background:linear-gradient(145deg,var(--shade),#08182f);box-shadow:0 10px 30px #010d2138}
+.tile:hover,.tile:focus-visible{border-color:var(--accent)}
+.caption{position:relative;background:linear-gradient(120deg,var(--shade),#091a33);padding:20px;flex:1;border-top:1px solid var(--rule)}
+.caption h2{font-size:clamp(24px,2vw,36px);line-height:1.09;padding-right:32px}
+.home h2,.count2 h2{font-size:clamp(28px,2.6vw,44px)}
+.caption p{color:#d3e1ee;margin:10px 0 0;font-size:clamp(15px,1.1vw,18px)}
+.caption span{position:absolute;right:14px;top:19px;color:var(--accent);font-size:22px}
+.tabs{padding:8px 4%;gap:6px}
+.tabs a{padding:12px 17px;border-radius:28px}
+.tabs [aria-current]{background:var(--accent);color:var(--ink)}
+@media(prefers-reduced-motion:no-preference){
+.tile,.sail,.tile .print{transition:transform .28s ease}
+@media(hover:hover){.tile:hover,.sail:hover{transform:translateY(-4px)}.tile:hover .print{transform:scale(1.035)}}
+.logo svg{animation:bob 5s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-2px) rotate(6deg)}}
 }
-article,.games a{border:1px solid #e7c07a55;border-radius:18px;background:linear-gradient(135deg,#102b46,#08182f);overflow:hidden}
-article:target,article:hover,.games a:hover{border-color:var(--gold)}
-.scene{background:url(islands.webp) left top/200% 200%;aspect-ratio:1.5}
-.s1{background-position:right top}.s3{background-position:right bottom}
-.menu{padding:20px clamp(15px,1.5vw,26px)}
-h2{font-size:clamp(28px,2.35vw,41px)}
-.menu p{color:#b5cadd;margin:8px 0 17px;font-size:14px;min-height:1.45em}
-.menu a{justify-content:space-between;border-top:1px solid var(--rule);padding:12px 0;font-size:15px;font-weight:600;gap:8px}
-footer{padding-block:24px;border-top:1px solid var(--rule);color:#b5cadd;font-size:14px}
-.realm{padding:6% 6% 3%;background:#06152b}
-.realm .scene{margin-left:auto;width:55%;aspect-ratio:1.5;height:auto;top:50%;bottom:auto;transform:translateY(-50%);background-size:200% 200%;background-position:0 0}
-.realm h1{font-size:clamp(46px,5.5vw,94px);max-width:60%}
-.tabs{margin:0 5% 15px;gap:6px;flex-wrap:wrap}
-.tabs a{padding:10px 18px;border-radius:26px}
-.tabs [aria-current]{background:var(--gold);color:var(--ink)}
-.games{grid-template-columns:repeat(auto-fit,minmax(min(295px,100%),1fr));padding-inline:5%}
-.games a{padding:22px;gap:16px;font:bold 24px/1.2 Georgia,serif}
-.games span{font-size:38px}.games b{margin-left:auto}
-@media(max-width:1000px){.menu p{min-height:0}.headline p{max-width:85%}.hero img{object-position:40% center}.hero:after{background:linear-gradient(90deg,#06152b 31%,transparent 60%),linear-gradient(0deg,#06152b,transparent 20%)}}
+@media(max-width:1080px){
+.deck:not(.home){grid-template-columns:repeat(2,minmax(0,1fr))}
+.caption{padding:16px}.caption span{top:14px}
+.banner .print{width:64%}.hero img{object-position:35% center}
+}
+@media(max-width:900px){.home .caption span{display:none}.home h2{padding:0;font-size:26px}.headline h1{font-size:6.9vw}.headline{width:50%}}
 @media(max-width:740px){
 header{flex-direction:column;padding:10px 3% 0}.logo{font-size:20px;gap:7px}.logo svg{width:32px}
-nav{font-size:13px;gap:16px}header nav{width:100%;justify-content:space-evenly;gap:4px}
-.hero{display:block;min-height:0}.hero img{position:relative;display:block;width:100%;height:auto;-webkit-mask-image:linear-gradient(black 70%,transparent);mask-image:linear-gradient(black 70%,transparent)}
-.hero:after{display:none}.headline{width:100%;padding:0 5% 18px;text-align:center;margin-top:-9%}
-h1{font-size:clamp(30px,9.6vw,66px);margin:10px 0}.headline br{display:none}
-.headline p{margin:12px auto;max-width:350px;font-size:15px}.sail{display:none}
-.realm{padding-top:32px}.realm .scene{height:100%;aspect-ratio:auto;background-size:200% 200%;background-position:0 0;width:64%}.realm:after{background:linear-gradient(90deg,#06152b 36%,transparent 92%)}
-.tabs{justify-content:space-between;gap:0;margin:10px 3%}.tabs a{padding:10px 8px}
-footer{font-size:12px;gap:10px;flex-wrap:wrap}}
-@media(max-width:740px){#ports{grid-auto-flow:row;grid-template-columns:minmax(0,1fr);gap:20px}.menu{padding:16px 20px}.scene{aspect-ratio:1.5}.menu p{margin-bottom:12px}.menu a{font-size:16px}.games a{font-size:21px;padding:16px}}
-
-@media(min-width:741px) and (max-width:900px){.headline h1{font-size:6.9vw}.headline{width:50%}.hero img{object-position:28% center}}
-@media(min-width:741px){.realm .scene{width:59%}}
-@media(prefers-reduced-motion:no-preference){.games a,.sail{transition:transform .18s}.games a:hover,.sail:hover{transform:translateY(-3px)}}
-
-/* Between phone and tablet, put each landscape picture beside its links. */
-@media(min-width:540px) and (max-width:740px){
-  #ports article{display:grid;grid-template-columns:44% minmax(0,1fr);align-items:center}
-  #ports .menu{padding:16px}
-  #ports .scene{width:100%;border-radius:0 12px 12px 0}
+nav{font-size:14px}header nav{width:100%;justify-content:space-evenly;gap:4px}
+.hero,.banner{display:block;min-height:0}.hero img,.banner .print{position:relative;display:block;width:100%;height:auto;transform:none;top:auto;-webkit-mask-image:linear-gradient(black 65%,transparent);mask-image:linear-gradient(black 65%,transparent)}
+.hero:after,.banner:after{display:none}.headline,.letter{width:100%;padding:0 5% 18px;text-align:center;margin-top:-9%}
+.headline h1,.letter h1{font-size:clamp(30px,9.5vw,66px);margin:10px 0}.headline br{display:none}
+.headline p,.letter p{margin:12px auto;max-width:350px;font-size:16px}.hero .sail{display:none}
+.tabs{justify-content:space-evenly;gap:0;font-size:13px}.tabs a{padding:12px 6px}
+footer{font-size:12px;gap:10px;flex-wrap:wrap}
+.home{grid-template-columns:1fr}.home .caption span{display:block}.home h2{padding-right:30px}
+.deck{padding-top:12px}
 }
-@media(min-width:741px) and (max-width:960px){
-  #ports{padding-inline:3%}
-  .menu{padding:16px 12px}
-  .menu a{font-size:14px}
-}
-@media(max-width:370px){
-  .tabs a{padding-inline:5px}
-  .games a{gap:10px;font-size:19px}
-}
+@media(min-width:541px) and (max-width:740px){.home .tile{display:grid;grid-template-columns:44% 1fr;align-items:center}}
+@media(max-width:540px){.deck:not(.home){grid-template-columns:minmax(0,1fr)}.caption h2{font-size:27px}}
