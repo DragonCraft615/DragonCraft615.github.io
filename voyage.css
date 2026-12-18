@@ -88,3 +88,16 @@ footer{font-size:12px;gap:10px;flex-wrap:wrap}
 }
 @media(min-width:541px) and (max-width:740px){.home .tile{display:grid;grid-template-columns:44% 1fr;align-items:center}}
 @media(max-width:540px){.deck:not(.home){grid-template-columns:minmax(0,1fr)}.caption h2{font-size:27px}}
+
+[data-land="3"]{--accent:#ffd38b;--shade:#502737}
+.wake{background-image:url(voyage-wake.webp)}
+@media(min-width:541px) and (max-width:1080px){.deck.home{grid-template-columns:repeat(2,minmax(0,1fr))}.home .tile{display:flex}.home .caption{width:100%}}
+@media(min-width:1081px) and (max-width:1280px){.home h2{font-size:28px;padding-right:0}.home .caption span{display:none}}
+@media(max-width:380px){header nav{font-size:12px}}
+.shelf{display:grid;grid-template-columns:1fr 1fr;gap:4%;margin:4% 5%;align-items:center;padding-bottom:24px}
+.cover{background:url(voyage-tale.webp) 0 0/202% 202%;aspect-ratio:1.5;border-radius:14px;box-shadow:0 0 0 1px var(--rule),0 14px 32px #010a1a80;display:block}
+.shelf h2{font-size:clamp(32px,4vw,64px);margin:14px 0}
+.shelf p{color:#f1e5df;font:clamp(18px,1.6vw,24px)/1.45 Georgia,serif;max-width:34em}
+.shelf small{display:block;color:#e8cdaa;margin:14px 0}
+.shelf .again{margin-left:12px;text-decoration:underline}
+@media(max-width:740px){.shelf{grid-template-columns:1fr;gap:22px}.shelf .sail{display:inline-block}}

@@ -1,0 +1,117 @@
+'use strict'
+const $=id=>document.getElementById(id)
+const frame=$('window'), chapters=[...document.querySelectorAll('article section')]
+const key='wick.book1'
+let saved={},chapter=0,page=0,total=1,line=0,rolling=false,size=20
+try {saved=JSON.parse(localStorage.getItem(key))||{}} catch {}
+function remember(){
+  try {localStorage.setItem(key,JSON.stringify({chapter,line,size,rolling,night:document.body.classList.contains('night')}))}
+  catch {$('storage').textContent='Saving is unavailable in this browser.'}
+}
+function position(){
+  const box=frame.getBoundingClientRect()
+  const nodes=[...chapters[chapter].children]
+  const visible=nodes.findIndex(el=>[...el.getClientRects()].some(r=>r.right>box.left+1 && r.left<box.right-1 && r.bottom>box.top+1 && r.top<box.bottom-1))
+  line=Math.max(0,visible)
+  remember()
+}
+function turn(n){
+  page=Math.max(0,Math.min(total-1,n))
+  if(!rolling){frame.scrollLeft=page*(frame.clientWidth+40);frame.scrollTop=0}
+  $('progress').textContent=rolling?'Chapter '+(chapter+1)+' of 8':'Page '+(page+1)+' of '+total
+  $('prev').disabled=!chapter&&!page
+  $('prev').ariaLabel=page?'Previous page':'Previous chapter'
+  const end=page===total-1 && chapter===chapters.length-1
+  $('next').textContent=end?'Books':'→'
+  $('next').ariaLabel=end?'Return to Books':page===total-1?'Next chapter':'Next page'
+  position()
+}
+function layout(target=0){
+  document.body.classList.toggle('scroll',rolling)
+  document.body.style.setProperty('--size',size+'px')
+  $('smaller').disabled=size<=16
+  $('larger').disabled=size>=28
+  $('night').setAttribute('aria-pressed',document.body.classList.contains('night'))
+  $('roll').setAttribute('aria-pressed',rolling)
+  frame.scrollLeft=0
+  frame.scrollTop=0
+  total=rolling?1:Math.max(1,Math.round((frame.scrollWidth+40)/(frame.clientWidth+40)))
+  const el=chapters[chapter].children[target]||chapters[chapter].firstElementChild
+  const loc=el.getClientRects()[0],box=frame.getBoundingClientRect()
+  if(rolling) frame.scrollTop=target===-1?frame.scrollHeight:Math.max(0,loc.top-box.top)
+  turn(target===-1?total-1:Math.round((loc.left-box.left)/(frame.clientWidth+40)))
+}
+function openChapter(n,target=0){
+  if(n>=chapters.length){location.assign('books.html');return}
+  if(n<0)return
+  chapter=n
+  chapters.forEach((el,i)=>{
+    el.hidden=i!==chapter
+    $('list').children[i].toggleAttribute('aria-current',i===chapter)
+  })
+  $('running').textContent='Chapter '+(chapter+1)+'  ·  '+chapters[chapter].querySelector('h1').textContent
+  layout(target)
+}
+function move(by){
+  if(page+by>=0 && page+by<total)turn(page+by)
+  else openChapter(chapter+by,by<0?-1:0)
+}
+chapters.forEach((el,i)=>{
+ const b=document.createElement('button')
+ b.textContent=(i+1)+'   '+el.querySelector('h1').textContent
+ b.onclick=()=>{$('menu').close();openChapter(i)}
+ $('list').append(b)
+})
+$('contents').onclick=()=>$('menu').showModal()
+$('settings').onclick=()=>$('prefs').showModal()
+$('larger').onclick=()=>{size+=2;layout(line)}
+$('smaller').onclick=()=>{size-=2;layout(line)}
+$('night').onclick=()=>{document.body.classList.toggle('night');layout(line)}
+$('roll').onclick=()=>{rolling=!rolling;layout(line)}
+$('next').onclick=()=>move(1)
+$('prev').onclick=()=>move(-1)
+document.addEventListener('keydown',e=>{
+ if(document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey)return
+ if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();move(e.key==='ArrowRight'?1:-1)}
+})
+let start
+frame.addEventListener('touchstart',e=>{start=e.touches.length===1?e.touches[0]:null},{passive:true})
+frame.addEventListener('touchend',e=>{
+ if(!start||rolling||window.getSelection()?.toString())return
+ const dx=e.changedTouches[0].clientX-start.clientX,dy=e.changedTouches[0].clientY-start.clientY
+ if(Math.abs(dx)>55 && Math.abs(dx)>2*Math.abs(dy))move(dx<0?1:-1)
+ start=null
+},{passive:true})
+frame.addEventListener('scroll',()=>{if(rolling)position()})
+document.querySelectorAll('.picture').forEach(b=>b.onclick=()=>{
+ const plate=$('plate')
+ plate.className=b.className.split(' ')[1]
+ plate.style.cssText=b.style.cssText
+ plate.setAttribute('aria-label',b.getAttribute('aria-label'))
+ $('art').showModal()
+})
+document.querySelector('.extra').onclick=()=>$('signal').showModal()
+let timer
+$('send').onclick=()=>{
+ $('send').disabled=true
+ $('sky').classList.add('lit')
+ $('echo').textContent='Signal away…'
+ timer=setTimeout(()=>{
+  $('sky').classList.remove('lit')
+  $('echo').textContent='Back aboard! Two seconds for 600,000 kilometres, there and back.'
+  $('send').disabled=false
+ },2000)
+}
+$('signal').onclose=()=>{clearTimeout(timer);$('sky').classList.remove('lit');$('send').disabled=false;$('echo').textContent='Light travels about 300,000 kilometres each second.'}
+size=Math.min(28,Math.max(16,Number(saved.size)||20))
+rolling=!!saved.rolling
+document.body.classList.toggle('night',!!saved.night)
+const fresh=location.hash==='#1'
+if(fresh)history.replaceState(null,'',location.pathname)
+openChapter(fresh?0:Number(saved.chapter)||0,fresh?0:Number(saved.line)||0)
+let width=frame.clientWidth,height=frame.clientHeight
+new ResizeObserver(()=>{
+ if(width!==frame.clientWidth||height!==frame.clientHeight){
+  width=frame.clientWidth;height=frame.clientHeight;layout(line)
+ }
+}).observe(frame)
