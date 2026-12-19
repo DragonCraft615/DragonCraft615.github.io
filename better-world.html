@@ -4,7 +4,7 @@
 <title>How the world got better · Scienceville · The Phoenix Boat</title>
 <meta name="theme-color" content="#06152b">
 <link rel="stylesheet" href="voyage.css?v=books1">
-<link rel="icon" href="boat.svg"><link rel="stylesheet" href="better.css"></head><body data-land="2">
+<link rel="icon" href="boat.svg"><link rel="stylesheet" href="better.css"><link rel="stylesheet" href="explorer.css"></head><body data-land="2">
 <a class="skip" href="#main">Skip to content</a>
 <header><a class="logo" href="index.html"><svg aria-hidden="true" viewBox="0 0 50 50" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 32q20 7 40-3L35 40H15ZM24 5v26M25 8q15 8 16 18l-15 3zM20 12 8 29l12 1q-4-9 0-18Z" fill="currentColor"/><path d="M4 44q5-4 10 0t10 0 10 0 11 0M24 6l12-2-4 3 4 3z"/></svg>The Phoenix Boat</a>
 <nav aria-label="Destinations"><a href="books.html">The Story</a><a href="dragonia.html">Dragonia</a><a href="alpyland.html">Alpyland</a><a href="scienceville.html">Scienceville</a></nav></header>
@@ -13,6 +13,7 @@
 <a class="eyebrow" href="scienceville.html">← Scienceville</a>
 <h1>How the world <em>got better</em></h1>
 <p class="intro">In 1950, life expectancy worldwide was <b>46 years</b>. By 2023 it was <b>73</b>. What happened in between?</p>
+<div class="jump"><a href="#explorer">Explore the data ↓</a><a href="#quiz">Try the quiz ↓</a></div>
 <section class="stage" aria-label="Countries over time">
 <div class="plot">
 <div class="axis">↑ Life expectancy at birth · years</div>
@@ -32,12 +33,42 @@
 <p>Life expectancy tells us how long a newborn would live if that year’s death rates stayed the same throughout their life. Helping more children survive their early years can lift the average a lot.</p>
 <p>Each grid line to the right doubles GDP per person. That’s the value of what a country produces in a year divided by its population, adjusted for prices using 2011 international dollars. It doesn’t tell us what each family earns. Bubble area shows population. The gold line traces the selected country’s path.</p>
 <p>We show 37 selected countries with annual estimates from 1950 to 2022, the last year in this GDP series. The world figures come directly from global estimates. A chart like this can show two things changing together, but it can’t tell us which caused which.</p></details>
-<section class="quiz">
+<section class="quiz" id="quiz">
 <div class="eyebrow">Three guesses · World edition</div>
 <h2>How good is your good news radar?</h2>
 <p>Imagine 100 people standing on the deck of the Phoenix Boat. Each dot is one of them.</p>
 <div id="cards"></div>
 <p id="result" role="status"></p></section>
+<section id="explorer" aria-labelledby="exploreTitle">
+<div class="eyebrow">Our World in Data · Explorer</div>
+<h2 id="exploreTitle">What would you like to discover?</h2>
+<p>Pick a topic and compare up to three places. Or start with a question.</p>
+<div class="ideas">
+<button data-set="2 BGD IND OWID_WRL">Where did electricity access grow most?</button>
+<button data-set="5 GBR BRA OWID_WRL">How green is our power?</button>
+<button data-set="0 JPN GBR OWID_WRL">Who lives longest?</button>
+</div>
+<div class="lab">
+<div class="filters">
+<label>Explore<select id="topic"></select></label>
+<label>From<select id="since"></select></label>
+<label>To<select id="until"></select></label>
+</div>
+<p id="definition"></p>
+<div class="places">
+<label>First place<select id="place0"></select></label>
+<label>Second place<select id="place1"></select></label>
+<label>Third place<select id="place2"></select></label>
+</div>
+<div class="inspect"><label for="inspectYear">Inspect a year</label><input id="inspectYear" type="range"><output id="readYear" for="inspectYear"></output></div>
+<div id="numbers" aria-live="polite"></div>
+<svg id="lines" role="img" aria-label="Trends over time. Use the year slider for values."></svg>
+<p id="insight"></p>
+<div class="labfoot"><button id="download">Download CSV ↓</button><a id="original" target="_blank" rel="noopener">Open in Our World in Data ↗</a></div>
+<small id="credit"></small>
+<small>Snapshot from 19 December 2026. Gaps mean no figure was available. Figures are rounded. World totals and averages come from the source, across all countries it covers.</small>
+</div>
+</section>
 <details id="sources"><summary>Explore the numbers at Our World in Data</summary>
 <p>Figures downloaded on 19 December 2026. Follow the links to explore the original charts. Estimates can change as new evidence comes in.</p>
 <ul>
@@ -48,6 +79,7 @@
 <li><a href="https://ourworldindata.org/grapher/child-mortality-igme?utm_source=owid-skills">Child survival</a> · 100% minus the under-five mortality rate, UN IGME (2025) via Our World in Data.</li>
 </ul><p>Quiz figures are rounded to the nearest person in 100. Data processing by <a href="https://ourworldindata.org/?utm_source=owid-skills">Our World in Data</a>. Inspired by Hans Rosling and <a href="https://www.gapminder.org/">Gapminder</a>.</p></details>
 </main>
+<script defer src="explorer-data.js"></script><script defer src="explorer.js"></script>
 <script src="better-data.js"></script><script src="better.js"></script>
 <footer><a href="index.html">✦ &nbsp; The Phoenix Boat &nbsp; ✦</a><a href="#top">Back to top ↑</a></footer><small class="pb-rights" style="display:block;box-sizing:border-box;padding:9px 6px;text-align:center;color:#d9c9a8;background:#06152b;font:12px/1.5 system-ui;letter-spacing:normal;flex:0 0 auto">(C) J Jackson 2026 - all rights reserved</small>
 </body></html>
