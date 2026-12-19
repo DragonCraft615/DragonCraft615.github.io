@@ -6,7 +6,7 @@ function sunMenu(){
   document.body.classList.add('day');
   document.title='Sun Stealer · Poo Catcher';
   try {bestLight=Number(localStorage.getItem('phoenix.sun.best'))||0} catch {}
-  document.querySelector('#startScreen .screen-emoji').outerHTML='<img width="88" height="88" alt="" src="boat.svg?v=fire">';
+  document.querySelector('#startScreen .screen-emoji').outerHTML='<img width="108" height="99" alt="" src="phoenix-boat.webp">';
   document.querySelector('#startScreen .screen-title').textContent='Sun Stealer';
   document.querySelector('#startScreen .screen-sub').innerHTML='The Sun Stealer has left Little Wick in the dark!<br>Slide the Sky Geese under the sunlight to bring back the morning.<br><br>Catch <b>30 rays</b> before you miss 8. Big suns give 3 rays. Use a finger, mouse or arrow keys.';
   byId('startLeaderboard').outerHTML='<p id="personal"></p>';
