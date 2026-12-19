@@ -252,10 +252,38 @@
     .screen-title { font-size:28px; }
     .leaderboard, .name-entry { padding:10px; margin-bottom:10px; }
   }
+
+  #switchMode {display:inline-block; margin:0 0 14px; padding:11px 20px; border-radius:28px; background:#123855; border:1px solid #e5b857; color:#ffdf88; font-weight:800; text-decoration:none}
+  .day:has(.screen:not(.hidden)) #hud { visibility:hidden }
+  .day .screen {background:radial-gradient(ellipse at top,#184769,#07152bee 76%)}
+  .day .screen-title {font-family:Georgia,serif; margin:12px 0; background:none; -webkit-text-fill-color:#ffdc92}
+  .day .screen-sub {max-width:425px;color:#fff4de;line-height:1.5}
+  .day .hud-box {min-width:0;padding:6px 8px;background:#041125c9}
+  .day #pauseBtn {bottom:auto;top:78px;right:12px;min-height:40px;background:#051934b8}
+  .day #personal {color:#ffdc92;margin-bottom:8px}
+  .day #gameoverScreen .screen-emoji {color:#ffdc92}
+  .day #missCount {color:#ffafa5}
+  .day #gameoverTime {color:#9ce0ff!important}
+  .screen{overscroll-behavior:contain}
+  @media(max-height:480px){.day #pauseBtn{top:60px}}
 </style>
 <link rel="icon" href="boat.svg">
 <link rel="stylesheet" href="realm.css?v=atlas1">
-<style>body[data-realm]{--art:url("voyage-arc.webp");--crop:310%;--column:50%;--row:50%}</style>
+<style>body[data-realm]{--art:url("voyage-arc.webp");--crop:310%;--column:50%;--row:50%}
+  #switchMode {display:inline-block; margin:0 0 14px; padding:11px 20px; border-radius:28px; background:#123855; border:1px solid #e5b857; color:#ffdf88; font-weight:800; text-decoration:none}
+  .day:has(.screen:not(.hidden)) #hud { visibility:hidden }
+  .day .screen {background:radial-gradient(ellipse at top,#184769,#07152bee 76%)}
+  .day .screen-title {font-family:Georgia,serif; margin:12px 0; background:none; -webkit-text-fill-color:#ffdc92}
+  .day .screen-sub {max-width:425px;color:#fff4de;line-height:1.5}
+  .day .hud-box {min-width:0;padding:6px 8px;background:#041125c9}
+  .day #pauseBtn {bottom:auto;top:78px;right:12px;min-height:40px;background:#051934b8}
+  .day #personal {color:#ffdc92;margin-bottom:8px}
+  .day #gameoverScreen .screen-emoji {color:#ffdc92}
+  .day #missCount {color:#ffafa5}
+  .day #gameoverTime {color:#9ce0ff!important}
+  .screen{overscroll-behavior:contain}
+  @media(max-height:480px){.day #pauseBtn{top:60px}}
+</style>
 </head>
 <body data-realm="Arcade" data-stop="poo_catcher">
 
@@ -291,6 +319,7 @@
   <div class="screen-title">Poo Catcher</div>
   <p class="screen-sub">Miss any 💩 and lose a life. Big ones earn +5 pts if caught — or cost you 5 pts if missed!<br>Catch the 🚽 toilet for +5 lives — but missing one costs 5 lives too!<br>You start with 25 lives. 💀</p>
 
+  <a id="switchMode" href="poo_catcher.html?mode=sun">☀ Try Sun Stealer mode</a>
   <div class="leaderboard" id="startLeaderboard"></div>
 
   <button class="btn" onclick="startGame()">▶ Play</button>
@@ -327,6 +356,7 @@
   <a class="btn" id="publish" target="_blank" rel="noopener noreferrer">Continue to GitHub ↗</a>
   <form method="dialog"><button class="btn btn-secondary">Close</button></form>
 </dialog>
+<script src="sun-stealer.js"></script>
 <script>
 // ─────────────────────────────────────────────
 //  LEADERBOARD
@@ -497,6 +527,7 @@ function spawnParticles(x, y) {
 //  GAME LOOP
 // ─────────────────────────────────────────────
 function startGame() {
+  if(gameRunning)return;
   hide('startScreen'); hide('gameoverScreen');
   score       = 0;
   missed      = 0;
@@ -514,6 +545,7 @@ function startGame() {
   paused      = false;
   elapsed     = 0;
   bonusTimer  = 0;
+  if(daylight){flightSize();held=0;maxMiss=8;spawnTimer=.35;}
   updateHUD();
   document.getElementById('pauseBtn').style.display = 'block';
   document.getElementById('pauseOverlay').style.display = 'none';
@@ -525,6 +557,7 @@ function startGame() {
 function togglePause() {
   if (!gameRunning) return;
   paused = !paused;
+  held=0;
   const btn = document.getElementById('pauseBtn');
   const overlay = document.getElementById('pauseOverlay');
   if (paused) {
@@ -553,10 +586,11 @@ function loop(now) {
 
   update(dt);
   draw();
-  requestAnimationFrame(loop);
+  if(gameRunning) requestAnimationFrame(loop);
 }
 
 function update(dt) {
+  if(daylight)return updateSun(dt);
   // timer + 1pt bonus per second survived
   elapsed    += dt;
   bonusTimer += dt;
@@ -653,6 +687,7 @@ function increaseSpeed() {
 //  DRAWING
 // ─────────────────────────────────────────────
 function draw() {
+  if(daylight)return drawSun();
   ctx.clearRect(0, 0, W, H);
 
   // sky gradient
@@ -754,6 +789,7 @@ function drawBucket(cx, y, w, h) {
 //  HUD + EFFECTS
 // ─────────────────────────────────────────────
 function updateHUD() {
+  if(daylight)return sunHUD();
   document.getElementById('scoreVal').textContent  = score;
   document.getElementById('missCount').textContent = `${missed} / ${maxMiss}`;
   document.getElementById('speedVal').textContent  = speed.toFixed(1) + 'x';
@@ -813,6 +849,7 @@ function showStart() {
   gameRunning = false;
   show('startScreen');
   hide('gameoverScreen');
+  if(daylight)return;
   renderLB('startLeaderboard');
   refreshShared();
 }
@@ -834,8 +871,7 @@ function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 // ─────────────────────────────────────────────
 //  INIT
 // ─────────────────────────────────────────────
-renderLB('startLeaderboard');
-refreshShared();
+if(daylight)sunMenu();else {renderLB('startLeaderboard');refreshShared();}
 </script>
 </body>
 </html>
