@@ -1,0 +1,36 @@
+.jump,.ideas,.labfoot,.inspect{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.jump{margin:-8px 0 22px;gap:20px}
+.jump a,.labfoot a{color:var(--gold);font-weight:700;text-decoration:underline;text-underline-offset:4px}
+#explorer{margin-top:48px}
+#explorer h2{font-size:clamp(32px,4vw,56px)}
+.ideas{margin:16px 0}
+.ideas button,.labfoot button{border-radius:24px;font-size:14px;padding:10px 16px}
+.lab{border:1px solid #ffcf7855;padding:clamp(12px,2.2vw,30px);border-radius:22px;background:linear-gradient(155deg,#103959,#071a32 75%)}
+.filters,.places,#numbers{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.filters{grid-template-columns:minmax(0,2fr) repeat(2,minmax(105px,1fr))}
+.lab label{font-size:14px;color:#d5e4f0}
+.lab select{margin:5px 0 0;font-size:16px;max-width:100%;padding:8px}
+#definition{margin:10px 0 20px;color:#d3e9fa}
+.places label:before,#numbers div:before{content:'';display:inline-block;background:var(--line);width:10px;height:10px;border-radius:50%;margin-right:7px}
+.places label:first-child,#numbers div:first-child{--line:#ffcf78}
+.places label:nth-child(2),#numbers div:nth-child(2){--line:#60e4d4}
+.places label:last-child,#numbers div:last-child{--line:#ff968a}
+.inspect{margin:22px 0 12px;flex-wrap:nowrap}
+#inspectYear{accent-color:var(--gold);min-width:40px;flex:1;cursor:pointer;height:32px}
+#numbers div{font-size:14px;overflow-wrap:anywhere}
+#numbers strong{color:var(--line);margin-top:5px;font-variant-numeric:tabular-nums}
+#lines{width:100%;height:clamp(255px,27vw,360px);display:block;cursor:crosshair;touch-action:pan-y}
+#insight{font:21px/1.4 Georgia,serif;margin:10px 0 18px}
+.labfoot{justify-content:space-between;border-top:1px solid var(--rule);padding:18px 0 8px}
+.lab small{display:block;color:#b4cbdf;margin-top:6px}
+@media(max-width:650px){
+.filters{grid-template-columns:1fr 1fr;gap:8px}
+.filters label:first-child{grid-column:1/-1}
+.places{grid-template-columns:1fr;gap:4px}
+.places label{display:grid;grid-template-columns:16px 98px minmax(0,1fr);align-items:center}
+#numbers{gap:6px}
+#numbers div{font-size:12px}
+#numbers strong{font-size:clamp(15px,4.6vw,22px)}
+.ideas{gap:6px}
+.ideas button{font-size:13px;padding:8px 10px}
+}
