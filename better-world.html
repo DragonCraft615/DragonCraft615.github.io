@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en-GB"><head><meta name="copyright" content="(C) J Jackson 2026 - all rights reserved">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How the world got better · Scienceville · The Phoenix Boat</title>
+<meta name="theme-color" content="#06152b">
+<link rel="stylesheet" href="voyage.css?v=books1">
+<link rel="icon" href="boat.svg"><link rel="stylesheet" href="better.css"></head><body data-land="2">
+<a class="skip" href="#main">Skip to content</a>
+<header><a class="logo" href="index.html"><svg aria-hidden="true" viewBox="0 0 50 50" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 32q20 7 40-3L35 40H15ZM24 5v26M25 8q15 8 16 18l-15 3zM20 12 8 29l12 1q-4-9 0-18Z" fill="currentColor"/><path d="M4 44q5-4 10 0t10 0 10 0 11 0M24 6l12-2-4 3 4 3z"/></svg>The Phoenix Boat</a>
+<nav aria-label="Destinations"><a href="books.html">The Story</a><a href="dragonia.html">Dragonia</a><a href="alpyland.html">Alpyland</a><a href="scienceville.html">Scienceville</a></nav></header>
+
+<main id="main">
+<a class="eyebrow" href="scienceville.html">← Scienceville</a>
+<h1>How the world <em>got better</em></h1>
+<p class="intro">In 1950, life expectancy worldwide was <b>46 years</b>. By 2023 it was <b>73</b>. What happened in between?</p>
+<section class="stage" aria-label="Countries over time">
+<div class="plot">
+<div class="axis">↑ Life expectancy at birth · years</div>
+<svg id="chart" role="img" aria-label="Life expectancy against GDP per person. Choose a country below for exact figures."></svg>
+<div class="axis end">GDP per person · international dollars →</div>
+<div class="controls"><button id="play">▶︎ Play</button><input type="range" min="1950" max="2022" value="1950" id="time" aria-label="Year"><output id="year" for="time">1950</output><button aria-label="Return to 1950" id="reset">↺</button></div>
+</div>
+<div class="guide">
+<label for="country">Follow a country</label><select id="country"></select>
+<div class="stats"><div><strong id="years"></strong>years of life</div><div><strong id="income"></strong>GDP per person</div><div><strong id="people"></strong>people</div></div>
+<p id="story"></p>
+<p class="key">Each bubble is a country. Bigger bubbles mean more people. <b>Up</b> means longer lives. <b>Right</b> means more goods and services produced per person.</p>
+<div id="legend"></div>
+</div></section>
+<details><summary>How to read the chart</summary>
+<p>Try Bangladesh first. Then rewind and follow South Korea. Watch the dips as well as the climbs. South Korea’s starting year was the year the Korean War began.</p>
+<p>Life expectancy tells us how long a newborn would live if that year’s death rates stayed the same throughout their life. Helping more children survive their early years can lift the average a lot.</p>
+<p>Each grid line to the right doubles GDP per person. That’s the value of what a country produces in a year divided by its population, adjusted for prices using 2011 international dollars. It doesn’t tell us what each family earns. Bubble area shows population. The gold line traces the selected country’s path.</p>
+<p>We show 37 selected countries with annual estimates from 1950 to 2022, the last year in this GDP series. The world figures come directly from global estimates. A chart like this can show two things changing together, but it can’t tell us which caused which.</p></details>
+<section class="quiz">
+<div class="eyebrow">Three guesses · World edition</div>
+<h2>How good is your good news radar?</h2>
+<p>Imagine 100 people standing on the deck of the Phoenix Boat. Each dot is one of them.</p>
+<div id="cards"></div>
+<p id="result" role="status"></p></section>
+<details id="sources"><summary>Explore the numbers at Our World in Data</summary>
+<p>Figures downloaded on 19 December 2026. Follow the links to explore the original charts. Estimates can change as new evidence comes in.</p>
+<ul>
+<li><a href="https://ourworldindata.org/grapher/life-expectancy?utm_source=owid-skills">Life expectancy</a> and <a href="https://ourworldindata.org/grapher/population?utm_source=owid-skills">population</a> · UN World Population Prospects 2024 via Our World in Data.</li>
+<li><a href="https://ourworldindata.org/grapher/gdp-per-capita-maddison-project-database?utm_source=owid-skills">GDP per capita</a> · Bolt and van Zanden, Maddison Project Database 2023, via Our World in Data.</li>
+<li><a href="https://ourworldindata.org/grapher/cross-country-literacy-rates?utm_source=owid-skills">Adult literacy</a> · UNESCO and other sources compiled by Our World in Data. The earliest figures are historical estimates.</li>
+<li><a href="https://ourworldindata.org/grapher/share-of-the-population-with-access-to-electricity?utm_source=owid-skills">Electricity access</a> · World Bank via Our World in Data. Access doesn’t guarantee a reliable supply.</li>
+<li><a href="https://ourworldindata.org/grapher/child-mortality-igme?utm_source=owid-skills">Child survival</a> · 100% minus the under-five mortality rate, UN IGME (2025) via Our World in Data.</li>
+</ul><p>Quiz figures are rounded to the nearest person in 100. Data processing by <a href="https://ourworldindata.org/?utm_source=owid-skills">Our World in Data</a>. Inspired by Hans Rosling and <a href="https://www.gapminder.org/">Gapminder</a>.</p></details>
+</main>
+<script src="better-data.js"></script><script src="better.js"></script>
+<footer><a href="index.html">✦ &nbsp; The Phoenix Boat &nbsp; ✦</a><a href="#top">Back to top ↑</a></footer><small class="pb-rights" style="display:block;box-sizing:border-box;padding:9px 6px;text-align:center;color:#d9c9a8;background:#06152b;font:12px/1.5 system-ui;letter-spacing:normal;flex:0 0 auto">(C) J Jackson 2026 - all rights reserved</small>
+</body></html>
+
