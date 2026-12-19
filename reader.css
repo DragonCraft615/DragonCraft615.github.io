@@ -14,7 +14,8 @@ main{background:linear-gradient(#04132b50,#021127af),url(phoenix.webp) center/co
 #paper,dialog{color:var(--ink);background:var(--page);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 44px #010815aa}
 #paper{display:grid;grid-template-rows:42px minmax(0,1fr) 62px;align-items:stretch;width:min(100%,790px);height:100%;min-height:0;padding:0 clamp(24px,5vw,74px);overflow:hidden}
 #window{overflow:hidden;min-width:0;font:var(--size)/1.52 Georgia,'Times New Roman',serif;overflow-wrap:break-word}
-article{column-width:auto;column-count:1;column-gap:40px;height:100%;column-fill:auto}
+/* Safari only makes columns (our pages) when column-width is set; column-count:1 alone is ignored. */
+article{column-width:100vw;column-count:1;column-gap:40px;height:100%;column-fill:auto}
 section{margin:0}section[hidden]{display:none}
 p{margin:0 0 .6em}article p{orphans:2;widows:2}
 article p+p{text-indent:1.2em}
@@ -49,7 +50,7 @@ dialog h2{text-align:left;margin:6px 0 20px}
 @keyframes trip{0%,100%{bottom:42px;opacity:1}50%{bottom:164px;opacity:1}}
 #echo{margin:12px 0;min-height:3em}
 .scroll #window{overflow:auto;overscroll-behavior:contain}
-.scroll article{height:auto;column-count:auto}
+.scroll article{height:auto;column-width:auto;column-count:auto}
 @media(max-width:660px){
  header strong{display:none}header{height:52px}header button{padding-inline:12px}
  main{height:calc(100vh - 52px);height:calc(100dvh - 52px);padding:0}
