@@ -4,9 +4,11 @@ const frame=$('window'), chapters=[...document.querySelectorAll('article section
 const book=Number(document.body.dataset.book)||1
 const key='wick.trilogy.'+book
 let saved={},chapter=0,page=0,total=1,line=0,rolling=false,size=20
-try {let i=book,mark=JSON.parse(localStorage.getItem(key));if(!mark && i===1){mark=JSON.parse(localStorage.getItem('wick.book1'));if(mark){if(mark.chapter===2 && mark.line>=41){mark.chapter=4;mark.line=0}else if(mark.chapter===7 && mark.line>=43){mark.chapter=11;mark.line=0}else mark.chapter=[0,2,3,5,7,8,9,10][mark.chapter]||0}};saved=mark||{}} catch {}
+try {let i=book,mark=JSON.parse(localStorage.getItem(key));if(!mark && i===1){mark=JSON.parse(localStorage.getItem('wick.book1'));if(mark){if(mark.chapter===2 && mark.line>=41){mark.chapter=4;mark.line=0}else if(mark.chapter===7 && mark.line>=43){mark.chapter=11;mark.line=0}else mark.chapter=[0,2,3,5,7,8,9,10][mark.chapter]||0}};saved=mark||{}
+// Resume the old final chapter at the start of the new rescue.
+if(book===2 && !saved.revision && saved.chapter===8)saved.line=0} catch {}
 function remember(){
-  try {localStorage.setItem(key,JSON.stringify({chapter,line,size,rolling,night:document.body.classList.contains('night')}))}
+  try {localStorage.setItem(key,JSON.stringify({revision:2,chapter,line,size,rolling,night:document.body.classList.contains('night')}))}
   catch {$('storage').textContent='Saving is unavailable in this browser.'}
 }
 function position(){
