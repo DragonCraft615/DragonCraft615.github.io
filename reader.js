@@ -10,7 +10,7 @@ if(book===2 && !saved.revision && saved.chapter===8)saved.line=0} catch {}
 function upgrade(mark,i){
  if(!mark||mark.revision>=3)return
  const rules=[[[[31,0,-2]],[[53,1,10]],[],[],[],[],[],[],[],[],[],[[13,11,2],[37,11,26],[61,11,30],[127,11,31]]],[[[9,0,6],[20,0,7]],[],[],[],[[9,4,-3]],[],[[61,6,3],[78,6,12]],[],[],[],[[2,10,89],[8,11,-7],[17,11,16]]],[[],[[6,1,-2]],[],[],[[39,4,10]],[],[[31,6,4]],[[2,7,1]],[],[[4,9,-1],[17,9,142],[29,10,-28]],[[0,11,0],[6,11,10],[10,11,16]]]]
- const row=rules[i-1][mark.chapter]||[]
+ const row=rules[i-1]?.[mark.chapter]||[]
  const l=mark.line||0
  for(const [at,c,d] of row)if(l>=at){mark.chapter=c;mark.line=Math.max(0,l+d)}
 }
@@ -90,7 +90,7 @@ function openChapter(n,target=0){
     el.hidden=i!==chapter
     $('list').children[i].toggleAttribute('aria-current',i===chapter)
   })
-  $('running').textContent='Chapter '+(chapter+1)+'  ·  '+chapters[chapter].querySelector('h1').textContent
+  $('running').textContent='Chapter '+(chapter+1)+'  ·  '+(chapters[chapter].querySelector('.chapter-name')||chapters[chapter].querySelector('h1')).textContent
   layout(target,0)
 }
 function move(by){
@@ -104,7 +104,7 @@ function move(by){
 }
 chapters.forEach((el,i)=>{
  const b=document.createElement('button')
- b.textContent=(i+1)+'   '+el.querySelector('h1').textContent
+ b.textContent=(i+1)+'   '+(el.querySelector('.chapter-name')||el.querySelector('h1')).textContent
  b.onclick=()=>{$('menu').close();openChapter(i)}
  $('list').append(b)
 })
@@ -167,4 +167,5 @@ if(window.ResizeObserver)new ResizeObserver(()=>{
   width=frame.clientWidth;height=frame.clientHeight;layout(line)
  }
 }).observe(frame)
+
 
