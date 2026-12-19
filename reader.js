@@ -9,7 +9,7 @@ try {let i=book,mark=JSON.parse(localStorage.getItem(key));if(!mark && i===1){ma
 if(book===2 && !saved.revision && saved.chapter===8)saved.line=0} catch {}
 function upgrade(mark,i){
  if(!mark||mark.revision>=3)return
- const rules=[[[],[],[],[],[],[],[],[],[],[],[],[]],[[],[],[],[],[],[],[],[],[],[],[]],[[],[],[],[],[],[],[],[],[],[],[]]]
+ const rules=[[[[31,0,-2]],[[53,1,10]],[],[],[],[],[],[],[],[],[],[[13,11,2],[37,11,26],[61,11,30],[127,11,31]]],[[[9,0,6],[20,0,7]],[],[],[],[[9,4,-3]],[],[[61,6,3],[78,6,12]],[],[],[],[[2,10,89],[8,11,-7],[17,11,16]]],[[],[[6,1,-2]],[],[],[[39,4,10]],[],[[31,6,4]],[[2,7,1]],[],[[4,9,-1],[17,9,142],[29,10,-28]],[[0,11,0],[6,11,10],[10,11,16]]]]
  const row=rules[i-1][mark.chapter]||[]
  const l=mark.line||0
  for(const [at,c,d] of row)if(l>=at){mark.chapter=c;mark.line=Math.max(0,l+d)}
@@ -28,7 +28,7 @@ function controls(){
  $('next').setAttribute('aria-label',end?'Return to The Story':last?'Next chapter':'Next page')
 }
 function remember(){
-  try {localStorage.setItem(key,JSON.stringify({revision:2.5,offset,chapter,line,size,rolling,night:document.body.classList.contains('night')}))}
+  try {localStorage.setItem(key,JSON.stringify({revision:3,offset,chapter,line,size,rolling,night:document.body.classList.contains('night')}))}
   catch {$('storage').textContent='Saving is unavailable in this browser.'}
 }
 function position(){
